@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+langchain
+langchain-openai
+openai
+langchain-community
+pydantic
+dotenv
+faiss-cpu
+python-dateutil 
+httpx
