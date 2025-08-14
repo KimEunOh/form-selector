@@ -84,18 +84,39 @@ app.mount(
     name="publishing",
 )
 
-# mstPid → publishing HTML 파일명 매핑
-MSTPID_TO_PUBLISHING_FILENAME = {
-    1: "annualLeaveForm.html",  # 연차 신청서
-    3: "overTimeDinnerForm.html",  # 야근식대비용 신청서
-    4: "transPortFeeForm.html",  # 교통비 신청서
-    5: "dispatchForm.html",  # 파견 및 출장 보고서
-    6: "purchaseEquipForm.html",  # 비품/소모품 구입내역서
-    7: "purchaseRequestForm.html",  # 구매 품의서
-    8: "personalExpenseForm.html",  # 개인 경비 사용내역서
-    9: "corCreditCardForm.html",  # 법인카드 지출내역서
-    # 10(사직서)는 publishing 템플릿 없음
-}
+# mstPid → publishing HTML 파일명 매핑 (중앙 설정 기반)
+try:
+    from form_selector.form_configs import FORM_CONFIGS
+
+    _PUB_FILENAME_BY_EN_ID = {
+        "annual_leave": "annualLeaveForm.html",
+        "dinner_expense": "overTimeDinnerForm.html",
+        "transportation_expense": "transPortFeeForm.html",
+        "dispatch_businesstrip_report": "dispatchForm.html",
+        "inventory_purchase_report": "purchaseEquipForm.html",
+        "purchase_approval_form": "purchaseRequestForm.html",
+        "personal_expense_report": "personalExpenseForm.html",
+        "corporate_card_statement": "corCreditCardForm.html",
+    }
+
+    MSTPID_TO_PUBLISHING_FILENAME = {
+        int(cfg.mstPid): _PUB_FILENAME_BY_EN_ID[cfg.english_id]
+        for cfg in FORM_CONFIGS.values()
+        if cfg.english_id in _PUB_FILENAME_BY_EN_ID
+    }
+    MSTPID_TO_ENGLISH_ID = {int(cfg.mstPid): cfg.english_id for cfg in FORM_CONFIGS.values()}
+except Exception:
+    MSTPID_TO_PUBLISHING_FILENAME = {
+        1: "annualLeaveForm.html",
+        3: "overTimeDinnerForm.html",
+        4: "transPortFeeForm.html",
+        5: "dispatchForm.html",
+        6: "purchaseEquipForm.html",
+        7: "purchaseRequestForm.html",
+        8: "personalExpenseForm.html",
+        9: "corCreditCardForm.html",
+    }
+    MSTPID_TO_ENGLISH_ID = {1: "annual_leave", 3: "dinner_expense", 4: "transportation_expense", 5: "dispatch_businesstrip_report", 6: "inventory_purchase_report", 7: "purchase_approval_form", 8: "personal_expense_report", 9: "corporate_card_statement"}
 
 
 @app.get("/")

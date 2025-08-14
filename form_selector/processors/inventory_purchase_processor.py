@@ -132,8 +132,9 @@ class InventoryPurchaseProcessor(BaseFormProcessor):
         )
 
         # 4. 기본 페이로드 구조를 설정합니다.
+        mst_pid = str(self.form_config.get("mstPid")) if isinstance(self.form_config, dict) else "6"
         payload = {
-            "mstPid": "6",
+            "mstPid": mst_pid,
             "aprvNm": "비품/소모품 구입내역서",
             # drafterId: snake/camel 모두 수용
             "drafterId": get_any(["drafter_id", "drafterId"], ""),

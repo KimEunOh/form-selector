@@ -24,7 +24,12 @@ from .processors import get_form_processor
 from .llm import get_form_classifier_chain, SLOT_EXTRACTOR_CHAINS
 
 # form_configs.py에서 사용 가능한 양식 타입 리스트를 가져옴
-from .form_configs import AVAILABLE_FORM_TYPES, TEMPLATE_FILENAME_MAP, FORM_CONFIGS
+from .form_configs import (
+    AVAILABLE_FORM_TYPES,
+    TEMPLATE_FILENAME_MAP,
+    FORM_CONFIGS,
+    get_mstpid_by_identifier,
+)
 
 from .utils import (
     parse_relative_date_to_iso,
@@ -684,8 +689,20 @@ def convert_form_data_to_api_payload(form_type: str, form_data: dict) -> dict:
         pass
 
     try:
-        # V2 프로세서 사용 시도
-        processor = ProcessorFactory.create_processor(form_type)
+        # V2 프로세서 사용 시도 (FormConfig 주입)
+        processor = None
+        cfg_for_processor = None
+        try:
+            if form_type in FORM_CONFIGS:
+                cfg_for_processor = FORM_CONFIGS.get(form_type)
+            else:
+                for _name, _cfg in FORM_CONFIGS.items():
+                    if getattr(_cfg, "english_id", None) == form_type:
+                        cfg_for_processor = _cfg
+                        break
+        except Exception:
+            cfg_for_processor = None
+        processor = ProcessorFactory.create_processor(form_type, cfg_for_processor)
         if processor and hasattr(processor, "convert_to_api_payload"):
             logger.info(
                 f"Using v2 processor for conversion: {processor.__class__.__name__}"
@@ -730,8 +747,9 @@ def _convert_annual_leave_to_payload(form_data: Dict[str, Any]) -> Dict[str, Any
     """연차 신청서 폼 데이터를 API Payload로 변환 (API_명세.md 기준)"""
 
     # 기존 Legacy API 형식과 동일한 구조 사용
+    mst_pid_str = str(get_mstpid_by_identifier("annual_leave") or 1)
     payload = {
-        "mstPid": "1",  # API 명세에 맞게 string 형태로 수정
+        "mstPid": mst_pid_str,
         "aprvNm": form_data.get("title", "연차 사용 신청"),
         "drafterId": form_data.get("drafterId", "00009"),
         "docCn": form_data.get("reason", "개인 사유"),
@@ -826,8 +844,9 @@ def _convert_dinner_expense_to_payload(form_data: Dict[str, Any]) -> Dict[str, A
     """야근 식대 신청서 폼 데이터를 API Payload로 변환 (API_명세.md 기준)"""
 
     # API_명세.md에 따른 표준 구조
+    mst_pid_str = str(get_mstpid_by_identifier("dinner_expense") or 3)
     payload = {
-        "mstPid": "3",  # API 명세에 맞게 string 형태로 수정
+        "mstPid": mst_pid_str,  # API 명세에 맞게 string 형태로 수정
         "aprvNm": form_data.get("title", "야근 식대 신청"),
         "drafterId": form_data.get("drafterId", "00009"),
         "docCn": form_data.get(
@@ -885,8 +904,9 @@ def _convert_transportation_expense_to_payload(
     """교통비 신청서 폼 데이터를 API Payload로 변환 (API_명세.md 기준)"""
 
     # 기존 Legacy API 형식과 동일한 구조 사용
+    mst_pid_str = str(get_mstpid_by_identifier("transportation_expense") or 4)
     payload = {
-        "mstPid": "4",  # API 명세에 맞게 string 형태로 수정
+        "mstPid": mst_pid_str,  # API 명세에 맞게 string 형태로 수정
         "aprvNm": form_data.get("title", "교통비 신청"),
         "drafterId": form_data.get("drafterId", "00009"),
         "docCn": form_data.get("purpose", "교통비 신청"),
@@ -939,8 +959,9 @@ def _convert_dispatch_report_to_payload(form_data: Dict[str, Any]) -> Dict[str, 
     """파견 및 출장 보고서 폼 데이터를 API Payload로 변환 (API_명세.md 기준)"""
 
     # API_명세.md에 따른 표준 구조
+    mst_pid_str = str(get_mstpid_by_identifier("dispatch_businesstrip_report") or 5)
     payload = {
-        "mstPid": "5",  # API 명세에 맞게 string 형태로 수정
+        "mstPid": mst_pid_str,  # API 명세에 맞게 string 형태로 수정
         "aprvNm": form_data.get("title", "파견 및 출장 보고서"),
         "drafterId": form_data.get("drafterId", "00009"),
         "docCn": form_data.get("purpose", "파견 및 출장 보고서"),
@@ -1030,8 +1051,9 @@ def _convert_inventory_report_to_payload(form_data: Dict[str, Any]) -> Dict[str,
     """비품/소모품 구입내역서 폼 데이터를 API Payload로 변환 (API_명세.md 기준)"""
 
     # API_명세.md에 따른 표준 구조
+    mst_pid_str = str(get_mstpid_by_identifier("inventory_purchase_report") or 6)
     payload = {
-        "mstPid": "6",  # API 명세에 맞게 string 형태로 수정
+        "mstPid": mst_pid_str,  # API 명세에 맞게 string 형태로 수정
         "aprvNm": form_data.get("title", "비품/소모품 구입내역서"),
         "drafterId": form_data.get("drafterId", "00009"),
         "docCn": form_data.get("notes", "비품/소모품 구입"),
@@ -1126,8 +1148,9 @@ def _convert_purchase_approval_to_payload(form_data: Dict[str, Any]) -> Dict[str
     # -----------------------
 
     # API_명세.md에 따른 표준 구조
+    mst_pid_str = str(get_mstpid_by_identifier("purchase_approval_form") or 7)
     payload = {
-        "mstPid": "7",  # API 명세에 맞게 string 형태로 수정
+        "mstPid": mst_pid_str,  # API 명세에 맞게 string 형태로 수정
         "aprvNm": form_data.get("title", "구매 품의서"),
         "drafterId": form_data.get("drafterId", "00009"),
         "docCn": form_data.get("special_notes")
@@ -1264,8 +1287,9 @@ def _convert_personal_expense_to_payload(form_data: Dict[str, Any]) -> Dict[str,
     """개인 경비 사용내역서 폼 데이터를 API Payload로 변환 (API_명세.md 기준)"""
 
     # API_명세.md에 따른 표준 구조
+    mst_pid_str = str(get_mstpid_by_identifier("personal_expense_report") or 8)
     payload = {
-        "mstPid": "8",  # API 명세에 맞게 string 형태로 수정
+        "mstPid": mst_pid_str,  # API 명세에 맞게 string 형태로 수정
         "aprvNm": form_data.get("title", "개인 경비 사용내역서"),
         "drafterId": form_data.get("drafterId", "00009"),
         "docCn": form_data.get("expense_reason", "개인 경비 정산"),
@@ -1364,8 +1388,9 @@ def _convert_corporate_card_to_payload(form_data: Dict[str, Any]) -> Dict[str, A
     """법인 카드 사용 내역서 폼 데이터를 API Payload로 변환 (API_명세.md 기준)"""
 
     # API_명세.md에 따른 표준 구조
+    mst_pid_str = str(get_mstpid_by_identifier("corporate_card_statement") or 9)
     payload = {
-        "mstPid": "9",  # API 명세에 맞게 string 형태로 수정
+        "mstPid": mst_pid_str,  # API 명세에 맞게 string 형태로 수정
         "aprvNm": form_data.get("title", "법인 카드 사용 내역서"),
         "drafterId": form_data.get("drafterId", "00009"),
         "docCn": form_data.get("expense_reason", "법인카드 사용 내역서"),

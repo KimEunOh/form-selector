@@ -52,17 +52,6 @@ python template_api_server.py
 
 ### 2. 양식 설정 (`form_configs.py`)
 
-**사직서 설정**:
-```python
-"사직서": FormConfig(
-    model=ResignationLetterSlots,
-    prompt_template_path="resignation_letter_slots_prompt.txt",
-    html_template_path="http://localhost:5000/resignation_letter",  # 외부 API URL
-    mstPid=10,
-    english_id="resignation_letter",
-    is_external_template=True,  # 외부 API 플래그
-),
-```
 
 **주요 변경사항**:
 - `html_template_path`: 로컬 파일 경로 → 외부 API URL
@@ -190,17 +179,8 @@ return RESIGNATION_LETTER_TEMPLATE, 200, {'Content-Type': 'text/html; charset=ut
 
 ## 테스트 방법
 
-### 1. API 서버 테스트
 
-```bash
-# 템플릿 API 서버 시작
-python template_api_server.py
-
-# API 테스트
-curl http://localhost:5000/resignation_letter
-```
-
-### 2. 통합 테스트
+### 1. 통합 테스트
 
 ```bash
 # 메인 서버 시작
@@ -212,28 +192,13 @@ curl -X POST "http://localhost:8000/form-selector" \
   -d '{"input": "홍길동입니다. 개발팀 사원으로 일하고 있는데, 개인적인 사정으로 1월 31일에 사직하고 싶습니다. 연락처는 010-1234-5678입니다."}'
 ```
 
-### 3. 브라우저 테스트
+### 2. 브라우저 테스트
 
 ```
 URL: http://localhost:8000/ui/index.html
 입력: "홍길동입니다. 개발팀 사원으로 일하고 있는데, 개인적인 사정으로 1월 31일에 사직하고 싶습니다. 연락처는 010-1234-5678입니다."
 ```
 
-## 모니터링 및 로깅
-
-### 1. 로그 레벨
-
-- `INFO`: 정상 처리 과정
-- `WARNING`: 템플릿 검색 실패
-- `ERROR`: 네트워크 오류, HTTP 오류
-
-### 2. 주요 로그 메시지
-
-```
-INFO:form_selector.rag:RAG Retrieved: http://localhost:5000/resignation_letter for form_type '사직서'
-INFO:root:Retrieved template for form_type: 사직서
-INFO:root:Template filled successfully by DefaultFormProcessor
-```
 
 ## 향후 개선 방향
 

@@ -268,8 +268,9 @@ class CorporateCardProcessor(BaseFormProcessor):
         )
 
         # 4. 기본 페이로드 구조를 설정합니다.
+        mst_pid = str(self.form_config.get("mstPid")) if isinstance(self.form_config, dict) else "9"
         payload = {
-            "mstPid": "9",
+            "mstPid": mst_pid,
             "aprvNm": "법인카드 지출내역서",
             "drafterId": get_any(["drafter_id", "drafterId"], "00009"),
             "docCn": doc_cn_reason,
