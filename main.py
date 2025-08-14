@@ -40,8 +40,9 @@ app = FastAPI()
 # Include modular API router
 try:
     from app.api.forms import router as forms_router
-
+    from app.api.external_form import router as external_form_router
     app.include_router(forms_router)
+    app.include_router(external_form_router)
 except Exception:
     # Keep backward compatibility if app package not available
     pass
@@ -299,22 +300,20 @@ async def fetch_my_line_endpoint(request: form_schema.ApproverInfoRequest):
 # FastAPI 엔트리포인트 및 라우터 정의 예정
 
 
-# ================== 외부 양식 프록시 렌더링 (치환 + iframe용) ==================
+# ================== 외부 양식 프록시 렌더링은 app/api/external_form.py로 이관 ==================
 
 
 class ExternalFormRequest(BaseModel):
+    # 유지: 타입 호환성 위해 최소 정의만 남김(실제 라우팅/렌더는 external_form 라우터 처리)
     form_type: str
-    slots: Dict[str, Any] = {}
-    approver_info: Optional[Dict[str, Any]] = None
-    drafter_id: Optional[str] = None
 
 
 def _inject_base_href(html: str, base_href: str) -> str:
+    # 유지: publishing 렌더에서 사용, 외부 렌더는 external_form 모듈에서 처리
     try:
         lower = html.lower()
         idx = lower.find("<head")
         if idx != -1:
-            # 첫 <head> 태그의 끝을 찾아 간단히 삽입
             close_idx = lower.find(">", idx)
             if close_idx != -1:
                 return (
