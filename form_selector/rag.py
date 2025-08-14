@@ -141,10 +141,10 @@ def _build_or_load_vector_store() -> FAISS:
     return vector_store
 
 
-# 애플리케이션 시작 시 VectorStore를 로드하거나 빌드합니다.
-# 실제 FastAPI 앱에서는 Depends 또는 startup 이벤트에서 호출하는 것이 좋습니다.
-# 여기서는 모듈 로드 시 한 번 실행되도록 합니다.
-_build_or_load_vector_store()
+# NOTE:
+# 모듈 임포트 시점에 벡터 인덱스를 강제로 빌드/로드하면 테스트/런타임 의존성(OPENAI_API_KEY 등)에
+# 과도하게 묶입니다. 따라서 지연 로딩으로 전환하고, 실제 사용 지점(retrieve_template)에서만
+# 필요할 때 빌드/로드하도록 합니다.
 
 
 def retrieve_template(form_type: str, keywords: List[str] = None) -> Optional[str]:

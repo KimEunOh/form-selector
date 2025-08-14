@@ -74,15 +74,15 @@ app.mount(
 )
 
 # 정적 템플릿 미리보기용 마운트 (publishing HTML들을 그대로 파일로 제공)
-app.mount(
-    "/publishing",
-    StaticFiles(
-        directory=os.path.abspath(
-            os.path.join(os.path.dirname(__file__), "templates", "publishing")
-        )
-    ),
-    name="publishing",
+_pub_primary = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "templates", "publishing")
 )
+_pub_legacy = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "templates", "legacy", "publishing")
+)
+_pub_dir = _pub_primary if os.path.isdir(_pub_primary) else _pub_legacy
+if os.path.isdir(_pub_dir):
+    app.mount("/publishing", StaticFiles(directory=_pub_dir), name="publishing")
 
 # mstPid → publishing HTML 파일명 매핑 (중앙 설정 기반)
 try:
@@ -293,156 +293,7 @@ async def fetch_my_line_endpoint(request: form_schema.ApproverInfoRequest):
 # --- END 외부 myLine API 직접 호출 엔드포인트 --- #
 
 
-# --- 2단계: 폼 데이터 → API Payload 변환 엔드포인트 --- #
-@app.post("/convert-form-to-payload")
-async def convert_form_to_payload_endpoint(request: dict):
-    """HTML 폼에서 받은 데이터를 최종 API Payload로 변환하는 엔드포인트"""
-    try:
-        form_type = request.get("form_type")
-        form_data = request.get("form_data")
-
-        if not form_type:
-            raise HTTPException(
-                status_code=400,
-                detail={
-                    "error": "MISSING_FORM_TYPE",
-                    "message": "form_type이 필요합니다.",
-                },
-            )
-
-        if not form_data:
-            raise HTTPException(
-                status_code=400,
-                detail={
-                    "error": "MISSING_FORM_DATA",
-                    "message": "form_data가 필요합니다.",
-                },
-            )
-
-        # 2단계 변환 로직 호출
-        api_payload = convert_form_data_to_api_payload(form_type, form_data)
-
-        return {"success": True, "form_type": form_type, "api_payload": api_payload}
-
-    except ValueError as ve:
-        # 지원하지 않는 양식 타입 등의 경우
-        raise HTTPException(
-            status_code=400, detail={"error": "INVALID_FORM_TYPE", "message": str(ve)}
-        )
-    except Exception as e:
-        logging.error(f"폼 데이터 변환 중 오류 발생: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=500,
-            detail={
-                "error": "CONVERSION_ERROR",
-                "message": "폼 데이터를 API Payload로 변환하는 중 오류가 발생했습니다.",
-            },
-        )
-
-
-# --- 최종 API 제출 엔드포인트 --- #
-@app.post("/submit-form")
-async def submit_form_endpoint(request: dict):
-    """변환된 API Payload를 실제 외부 API로 제출하는 엔드포인트"""
-    try:
-        form_type = request.get("form_type")
-        form_data = request.get("form_data")
-
-        if not form_type or not form_data:
-            raise HTTPException(
-                status_code=400,
-                detail={
-                    "error": "MISSING_DATA",
-                    "message": "form_type과 form_data가 필요합니다.",
-                },
-            )
-
-        # 1단계: 폼 데이터를 API Payload로 변환
-        api_payload = convert_form_data_to_api_payload(form_type, form_data)
-
-        # 2단계: 외부 API로 제출
-        api_base_url = (
-            settings.APPROVAL_API_BASE_URL
-            if settings and getattr(settings, "APPROVAL_API_BASE_URL", None)
-            else os.getenv(
-                "APPROVAL_API_BASE_URL", "https://dev-api.ntoday.kr/api/v1/epaper"
-            )
-        )
-
-        # 모든 양식에 대해 동일한 엔드포인트 사용
-        endpoint = "register"  # 실제 외부 API에서 사용하는 통합 엔드포인트
-        submit_url = f"{api_base_url}/{endpoint}"
-
-        headers = {"Content-Type": "application/json"}
-
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            logging.info(f"외부 API 제출: POST {submit_url}")
-            logging.info(f"Payload: {api_payload}")
-
-            api_response = await client.put(
-                submit_url, json=api_payload, headers=headers
-            )
-
-            api_response.raise_for_status()
-            response_data = api_response.json()
-
-            logging.info(f"외부 API 응답: {response_data}")
-
-            return {
-                "success": True,
-                "form_type": form_type,
-                "api_response": response_data,
-                "submitted_payload": api_payload,
-            }
-
-    except httpx.HTTPStatusError as e:
-        error_detail = f"외부 API 오류: {e.response.status_code}"
-        try:
-            error_response = e.response.json()
-            error_detail += f" - {error_response}"
-        except:
-            error_detail += f" - {e.response.text}"
-
-        logging.error(error_detail)
-        raise HTTPException(
-            status_code=502,
-            detail={
-                "error": "EXTERNAL_API_ERROR",
-                "message": "외부 API 호출 중 오류가 발생했습니다.",
-                "details": error_detail,
-            },
-        )
-    except httpx.RequestError as e:
-        logging.error(f"외부 API 요청 오류: {e}")
-        raise HTTPException(
-            status_code=503,
-            detail={
-                "error": "API_REQUEST_ERROR",
-                "message": "외부 API 연결 중 오류가 발생했습니다.",
-            },
-        )
-    except Exception as e:
-        logging.error(f"양식 제출 중 오류 발생: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=500,
-            detail={
-                "error": "SUBMISSION_ERROR",
-                "message": "양식 제출 중 오류가 발생했습니다.",
-            },
-        )
-
-
-# --- END 2단계 변환 및 제출 엔드포인트 --- #
-
-
-# --- API prefix aliases (for backward compatibility with tests/clients expecting /api prefix) --- #
-@app.post("/api/convert-form-to-payload")
-async def api_convert_form_to_payload_alias(request: dict):
-    return await convert_form_to_payload_endpoint(request)
-
-@app.post("/api/submit-form")
-async def api_submit_form_alias(request: dict):
-    return await submit_form_endpoint(request)
+# --- 2단계 변환/제출 엔드포인트는 app/api/forms.py로 이관 --- #
 
 
 # FastAPI 엔트리포인트 및 라우터 정의 예정
@@ -558,9 +409,15 @@ async def render_publishing_html(file_path: str):
     사용 예: /publishing-render/annualLeaveForm.html
     """
     try:
-        base_dir = os.path.abspath(
+        base_dir_primary = os.path.abspath(
             os.path.join(os.path.dirname(__file__), "templates", "publishing")
         )
+        base_dir_legacy = os.path.abspath(
+            os.path.join(
+                os.path.dirname(__file__), "templates", "legacy", "publishing"
+            )
+        )
+        base_dir = base_dir_primary if os.path.isdir(base_dir_primary) else base_dir_legacy
         # 디렉토리 탈출 방지
         target_path = os.path.abspath(os.path.join(base_dir, file_path))
         if not target_path.startswith(base_dir):
@@ -595,9 +452,15 @@ async def render_publishing_by_mstpid(mstPid: int):
                 status_code=404, detail={"error": "UNKNOWN_MSTPID", "mstPid": mstPid}
             )
 
-        base_dir = os.path.abspath(
+        base_dir_primary = os.path.abspath(
             os.path.join(os.path.dirname(__file__), "templates", "publishing")
         )
+        base_dir_legacy = os.path.abspath(
+            os.path.join(
+                os.path.dirname(__file__), "templates", "legacy", "publishing"
+            )
+        )
+        base_dir = base_dir_primary if os.path.isdir(base_dir_primary) else base_dir_legacy
         target_path = os.path.abspath(os.path.join(base_dir, filename))
         if not os.path.exists(target_path) or not os.path.isfile(target_path):
             raise HTTPException(
