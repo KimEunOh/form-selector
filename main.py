@@ -414,6 +414,16 @@ async def submit_form_endpoint(request: dict):
 # --- END 2단계 변환 및 제출 엔드포인트 --- #
 
 
+# --- API prefix aliases (for backward compatibility with tests/clients expecting /api prefix) --- #
+@app.post("/api/convert-form-to-payload")
+async def api_convert_form_to_payload_alias(request: dict):
+    return await convert_form_to_payload_endpoint(request)
+
+@app.post("/api/submit-form")
+async def api_submit_form_alias(request: dict):
+    return await submit_form_endpoint(request)
+
+
 # FastAPI 엔트리포인트 및 라우터 정의 예정
 
 
