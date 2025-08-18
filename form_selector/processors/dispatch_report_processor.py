@@ -125,8 +125,9 @@ class DispatchReportProcessor(BaseFormProcessor):
             except Exception:
                 return ""
 
+        mst_pid = str(self.form_config.get("mstPid")) if isinstance(self.form_config, dict) else "5"
         payload = {
-            "mstPid": "5",  # API 명세에 맞게 string 형태로 수정
+            "mstPid": mst_pid,  # API 명세에 맞게 string 형태로 수정
             "aprvNm": "파견 및 출장 보고서",
             "drafterId": drafter_id,
             "docCn": clean_placeholder(form_data.get("purpose", "파견/출장 보고서")),

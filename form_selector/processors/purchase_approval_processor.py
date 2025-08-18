@@ -187,8 +187,9 @@ class PurchaseApprovalProcessor(BaseFormProcessor):
         )
 
         # 4. 기본 페이로드 구조를 설정합니다.
+        mst_pid = str(self.form_config.get("mstPid")) if isinstance(self.form_config, dict) else "7"
         payload = {
-            "mstPid": "7",
+            "mstPid": mst_pid,
             "aprvNm": "구매 품의서",
             "drafterId": get_any(["drafter_id", "drafterId"], "00009"),
             "docCn": get_any(["purpose", "docCn"], "구매 품의서"),

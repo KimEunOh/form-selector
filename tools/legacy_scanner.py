@@ -6,9 +6,9 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 
-LEGACY_V2_GLOB = "static/js/*_scripts_v2.js"
-LEGACY_DIR_GLOB = "static/js/Legacy/**/*"
-TEMPLATES_GLOB = "templates/*.html"
+LEGACY_V2_GLOB = "static/js/legacy/*_scripts_v2.js"
+LEGACY_DIR_GLOB = "static/js/legacy/**/*"
+TEMPLATES_GLOB = "templates/legacy/*.html"
 EXTERNAL_GLOB = "static/js/external/**"
 
 

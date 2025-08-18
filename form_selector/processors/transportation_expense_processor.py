@@ -214,8 +214,9 @@ class TransportationExpenseProcessor(BaseFormProcessor):
         final_apd_info_str = json.dumps(apd_info_dict, ensure_ascii=False)
 
         # 4. 기본 페이로드 구조를 설정합니다.
+        mst_pid = str(self.form_config.get("mstPid")) if isinstance(self.form_config, dict) else "4"
         payload = {
-            "mstPid": "4",
+            "mstPid": mst_pid,
             "aprvNm": "교통비 신청서",
             # drafterId: snake/camel 모두 수용
             "drafterId": get_any(["drafter_id", "drafterId"], ""),

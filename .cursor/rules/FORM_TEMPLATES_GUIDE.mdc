@@ -1,0 +1,323 @@
+---
+alwaysApply: true
+---
+
+## 필수 준수 사항
+
+- 작업을 진행하기 전에 항상 코드베이스를 살펴보고, 전체적인 맥락과 연결성을 고려해야 합니다
+- 작업 전에는 반드시 문서를 확인하여 진행상황과 목표에 대해 명확히 이해하고, 작업을 마친뒤에는 문서를 반드시 업데이트 합니다.
+- 문서 업데이트를 마친 후에는 커밋을 통해 작업 상황을 기록합니다.
+
+## 폼 템플릿 운영 가이드 (외부 URL + FORM_CONFIGS)
+
+이 문서는 다음 요구사항을 반영합니다:
+
+- 외부 서버가 각 양식 HTML/JS를 호스팅하고, 본 서버는 해당 문서를 iframe으로 로드하여 `<head>`에 필요한 자산과 설정을 주입합니다.
+- 외부 URL을 사용할 때도 `/api/v1/o/form/master/{mstPid}` 엔드포인트 방식은 유지합니다. 현재는 `http://localhost:8080`을 템플릿 서버 베이스로 사용하여 테스트합니다.
+- `FORM_CONFIGS`는 각 양식의 URL뿐 아니라 `mstPid`, `english_id`, `items_config` 등을 함께 관리하여 “코드 수정 없이” 설정만으로 양식 동작을 바꿀 수 있도록 구성합니다.
+
+
+### 전체 구조 요약
+- 템플릿 서버(외부): 각 문서에 대한 엔드포인트를 `/api/v1/o/form/master/{mstPid}` 형식으로 제공
+- 본 서버(eform-form-selector): 양식 추천/슬롯 추출/제출 담당
+  - 외부 템플릿을 가져와 `<head>`에 공통 CSS/JS와 `window.__FORM_SUBMIT_BASE__` 등을 주입해 iframe 렌더
+  - 제출은 `.env`의 `SUBMIT_API_BASE_URL`로 통일
+
+
+### 엔드포인트 정책 (/api/v1/o/form/master/{mstPid})
+- 외부 URL 사용 시에도 해당 경로 규약을 유지합니다.
+- 베이스 URL은 `.env`의 `FORM_TEMPLATE_BASE_URL`로 지정합니다.
+  - 예: `FORM_TEMPLATE_BASE_URL=http://localhost:8080`
+- 결과적으로 `http://localhost:8080/api/v1/o/form/master/1` 같은 URL을 통해 외부 템플릿을 로드합니다.
+
+
+### FORM_CONFIGS 관리 원칙
+`form_selector/form_configs.py`에서 각 양식에 대한 설정을 한 곳에서 정의합니다.
+
+- 필드 설명
+  - `model`: 슬롯 추출에 사용하는 Pydantic 모델
+  - `prompt_template_path`: 슬롯 추출 프롬프트 파일명
+  - `html_template_path`: 외부 템플릿의 전체 URL (또는 동일 규약 REST 경로)
+  - `mstPid`: 문서 식별을 위한 PID (엔드포인트 경로 구성에도 사용)
+  - `english_id`: 백엔드 및 프론트 어댑터에서 사용하는 영어 식별자
+  - `items_config`(선택): 항목 배열 키명, 날짜 키명 등 변환에 필요한 힌트
+  - `is_external_template`: 외부 템플릿 사용 여부 플래그
+
+- URL 구성 헬퍼
+  - 코드 내 `build_rest_template_url(mst_pid)`는 `.env`의 `FORM_TEMPLATE_BASE_URL`을 사용해
+    `FORM_TEMPLATE_BASE_URL + "/api/v1/o/form/master/" + mst_pid` 형태의 URL을 생성합니다.
+
+
+### 예시: 외부 템플릿 서버 사용 설정
+아래와 같이 `.env`와 `FORM_CONFIGS`를 설정하면, 코드 수정 없이도 외부 템플릿을 사용하도록 동작합니다.
+
+```dotenv
+# .env
+FORM_TEMPLATE_BASE_URL=http://localhost:8080
+SUBMIT_API_BASE_URL=http://localhost:8000
+APPROVAL_API_BASE_URL=https://dev-api.ntoday.kr/api/v1/epaper
+```
+
+```python
+# form_selector/form_configs.py (발췌)
+FORM_TEMPLATE_BASE_URL = get_settings().FORM_TEMPLATE_BASE_URL
+
+def build_rest_template_url(mst_pid: int) -> str:
+    return f"{FORM_TEMPLATE_BASE_URL}/api/v1/o/form/master/{mst_pid}"
+
+FORM_CONFIGS = {
+    "연차 신청서": FormConfig(
+        model=AnnualLeaveSlots,
+        prompt_template_path="annual_leave_slots_prompt.txt",
+        html_template_path=build_rest_template_url(1),  # ⇒ http://localhost:8080/api/v1/o/form/master/1
+        mstPid=1,
+        english_id="annual_leave",
+        is_external_template=True,
+    ),
+    # ... 다른 양식들 동일 패턴
+}
+```
+
+
+### 운영 시나리오
+- 새로운 템플릿 서버로 전환: `.env`의 `FORM_TEMPLATE_BASE_URL`만 변경하면 모든 양식 URL이 일괄 전환됩니다.
+- 특정 양식의 PID 변경: 해당 양식의 `mstPid`만 수정하면 됩니다. `html_template_path`는 `build_rest_template_url(mstPid)`로부터 자동 반영됩니다.
+- 어댑터/필드 스키마 변경: `english_id` 또는 `items_config`를 통해 변환 규칙을 조정합니다.
+
+
+### 라우팅과 주입
+- 본 서버의 `/external-form` 경로는 외부 템플릿을 받아 `<head>`에 다음을 주입합니다:
+  - 공통 CSS/JS (jQuery, datetimepicker, dropzone 등)
+  - `window.__FORM_SUBMIT_BASE__` (제출 API 베이스)
+  - 외부 어댑터 스크립트 로드(`static/js/external/adapters/*`)
+
+
+### 권장 CORS 설정
+- 외부 템플릿 서버 오리진을 `.env` `ALLOWED_CORS_ORIGINS`에 추가하세요.
+  - 예: `ALLOWED_CORS_ORIGINS=http://localhost:8080,http://localhost:8000`
+
+
+### 체크리스트
+- [.env]
+  - `FORM_TEMPLATE_BASE_URL`이 외부 템플릿 서버를 가리키는지
+  - `SUBMIT_API_BASE_URL`, `APPROVAL_API_BASE_URL`이 올바른지
+- [FORM_CONFIGS]
+  - 각 항목의 `mstPid`, `english_id`, `items_config`가 현재 템플릿/어댑터와 일치하는지
+  - `html_template_path`가 `build_rest_template_url(mstPid)`로 구성되는지
+- [동작 검증]
+  - `/api/v1/o/form/master/{mstPid}` 외부 엔드포인트가 정상 HTML을 반환하는지
+  - `/external-form` 응답에 공통 자산과 `window.__FORM_SUBMIT_BASE__`가 포함되는지
+
+
+### FAQ
+- Q. 외부 서버 장애 시 어떻게 하나요?
+  - A. 레거시 폴백 라우트(내부 퍼블리싱 템플릿)를 비상용으로 유지할 수 있습니다. 단, 기본은 외부 서버 경로를 사용하고, 플래그/환경변수로 폴백을 제한적으로 허용하세요.
+
+- Q. 특정 양식만 외부 서버가 아닌 개별 URL을 쓰고 싶습니다.
+  - A. 해당 양식의 `html_template_path`를 직접 절대 URL로 지정하고 `is_external_template=True`로 유지하면 됩니다.
+
+
+## 폼 템플릿 운영 가이드 (외부 URL + FORM_CONFIGS)
+
+이 문서는 다음 요구사항을 반영합니다:
+
+- 외부 서버가 각 양식 HTML/JS를 호스팅하고, 본 서버는 해당 문서를 iframe으로 로드하여 `<head>`에 필요한 자산과 설정을 주입합니다.
+- 외부 URL을 사용할 때도 `/api/v1/o/form/master/{mstPid}` 엔드포인트 방식은 유지합니다. 현재는 `http://localhost:8080`을 템플릿 서버 베이스로 사용하여 테스트합니다.
+- `FORM_CONFIGS`는 각 양식의 URL뿐 아니라 `mstPid`, `english_id`, `items_config` 등을 함께 관리하여 “코드 수정 없이” 설정만으로 양식 동작을 바꿀 수 있도록 구성합니다.
+
+
+### 전체 구조 요약
+- 템플릿 서버(외부): 각 문서에 대한 엔드포인트를 `/api/v1/o/form/master/{mstPid}` 형식으로 제공
+- 본 서버(eform-form-selector): 양식 추천/슬롯 추출/제출 담당
+  - 외부 템플릿을 가져와 `<head>`에 공통 CSS/JS와 `window.__FORM_SUBMIT_BASE__` 등을 주입해 iframe 렌더
+  - 제출은 `.env`의 `SUBMIT_API_BASE_URL`로 통일
+
+
+### 엔드포인트 정책 (/api/v1/o/form/master/{mstPid})
+- 외부 URL 사용 시에도 해당 경로 규약을 유지합니다.
+- 베이스 URL은 `.env`의 `FORM_TEMPLATE_BASE_URL`로 지정합니다.
+  - 예: `FORM_TEMPLATE_BASE_URL=http://localhost:8080`
+- 결과적으로 `http://localhost:8080/api/v1/o/form/master/1` 같은 URL을 통해 외부 템플릿을 로드합니다.
+
+
+### FORM_CONFIGS 관리 원칙
+`form_selector/form_configs.py`에서 각 양식에 대한 설정을 한 곳에서 정의합니다.
+
+- 필드 설명
+  - `model`: 슬롯 추출에 사용하는 Pydantic 모델
+  - `prompt_template_path`: 슬롯 추출 프롬프트 파일명
+  - `html_template_path`: 외부 템플릿의 전체 URL (또는 동일 규약 REST 경로)
+  - `mstPid`: 문서 식별을 위한 PID (엔드포인트 경로 구성에도 사용)
+  - `english_id`: 백엔드 및 프론트 어댑터에서 사용하는 영어 식별자
+  - `items_config`(선택): 항목 배열 키명, 날짜 키명 등 변환에 필요한 힌트
+  - `is_external_template`: 외부 템플릿 사용 여부 플래그
+
+- URL 구성 헬퍼
+  - 코드 내 `build_rest_template_url(mst_pid)`는 `.env`의 `FORM_TEMPLATE_BASE_URL`을 사용해
+    `FORM_TEMPLATE_BASE_URL + "/api/v1/o/form/master/" + mst_pid` 형태의 URL을 생성합니다.
+
+
+### 예시: 외부 템플릿 서버 사용 설정
+아래와 같이 `.env`와 `FORM_CONFIGS`를 설정하면, 코드 수정 없이도 외부 템플릿을 사용하도록 동작합니다.
+
+```dotenv
+# .env
+FORM_TEMPLATE_BASE_URL=http://localhost:8080
+SUBMIT_API_BASE_URL=http://localhost:8000
+APPROVAL_API_BASE_URL=https://dev-api.ntoday.kr/api/v1/epaper
+```
+
+```python
+# form_selector/form_configs.py (발췌)
+FORM_TEMPLATE_BASE_URL = get_settings().FORM_TEMPLATE_BASE_URL
+
+def build_rest_template_url(mst_pid: int) -> str:
+    return f"{FORM_TEMPLATE_BASE_URL}/api/v1/o/form/master/{mst_pid}"
+
+FORM_CONFIGS = {
+    "연차 신청서": FormConfig(
+        model=AnnualLeaveSlots,
+        prompt_template_path="annual_leave_slots_prompt.txt",
+        html_template_path=build_rest_template_url(1),  # ⇒ http://localhost:8080/api/v1/o/form/master/1
+        mstPid=1,
+        english_id="annual_leave",
+        is_external_template=True,
+    ),
+    # ... 다른 양식들 동일 패턴
+}
+```
+
+
+### 운영 시나리오
+- 새로운 템플릿 서버로 전환: `.env`의 `FORM_TEMPLATE_BASE_URL`만 변경하면 모든 양식 URL이 일괄 전환됩니다.
+- 특정 양식의 PID 변경: 해당 양식의 `mstPid`만 수정하면 됩니다. `html_template_path`는 `build_rest_template_url(mstPid)`로부터 자동 반영됩니다.
+- 어댑터/필드 스키마 변경: `english_id` 또는 `items_config`를 통해 변환 규칙을 조정합니다.
+
+
+### 라우팅과 주입
+- 본 서버의 `/external-form` 경로는 외부 템플릿을 받아 `<head>`에 다음을 주입합니다:
+  - 공통 CSS/JS (jQuery, datetimepicker, dropzone 등)
+  - `window.__FORM_SUBMIT_BASE__` (제출 API 베이스)
+  - 외부 어댑터 스크립트 로드(`static/js/external/adapters/*`)
+
+
+### 권장 CORS 설정
+- 외부 템플릿 서버 오리진을 `.env` `ALLOWED_CORS_ORIGINS`에 추가하세요.
+  - 예: `ALLOWED_CORS_ORIGINS=http://localhost:8080,http://localhost:8000`
+
+
+### 체크리스트
+- [.env]
+  - `FORM_TEMPLATE_BASE_URL`이 외부 템플릿 서버를 가리키는지
+  - `SUBMIT_API_BASE_URL`, `APPROVAL_API_BASE_URL`이 올바른지
+- [FORM_CONFIGS]
+  - 각 항목의 `mstPid`, `english_id`, `items_config`가 현재 템플릿/어댑터와 일치하는지
+  - `html_template_path`가 `build_rest_template_url(mstPid)`로 구성되는지
+- [동작 검증]
+  - `/api/v1/o/form/master/{mstPid}` 외부 엔드포인트가 정상 HTML을 반환하는지
+  - `/external-form` 응답에 공통 자산과 `window.__FORM_SUBMIT_BASE__`가 포함되는지
+
+
+### FAQ
+- Q. 외부 서버 장애 시 어떻게 하나요?
+  - A. 레거시 폴백 라우트(내부 퍼블리싱 템플릿)를 비상용으로 유지할 수 있습니다. 단, 기본은 외부 서버 경로를 사용하고, 플래그/환경변수로 폴백을 제한적으로 허용하세요.
+
+- Q. 특정 양식만 외부 서버가 아닌 개별 URL을 쓰고 싶습니다.
+  - A. 해당 양식의 `html_template_path`를 직접 절대 URL로 지정하고 `is_external_template=True`로 유지하면 됩니다.
+
+
+
+### 리팩토링 계획
+
+- 목표
+  - 외부 URL 사용 시에도 `/api/v1/o/form/master/{mstPid}` 엔드포인트 규약 유지
+  - `FORM_CONFIGS`로 URL, `mstPid`, `english_id`, `items_config`를 중앙 관리하여 무코드 변경 운영
+  - 레거시 로컬 HTML/JS는 분리·폴백만 유지
+
+- 단계(Phase)
+  - Phase 0: 현황 수집/정합성 점검
+    - 스캐너 실행으로 레거시 자산/라우트 현황 파악
+    - `.env` 기본값 및 CORS 확인
+  - Phase 1: 설정 기반 전환 준비
+    - `FORM_CONFIGS`에서 모든 양식의 `html_template_path`를 `build_rest_template_url(mstPid)`로 일원화
+    - 외부 템플릿 서버에서 `/api/v1/o/form/master/{mstPid}` 가용성 확인
+  - Phase 2: 라우팅/주입 정리
+    - `/external-form` 경로로 head 주입 자산 최소화 유지
+    - `window.__FORM_SUBMIT_BASE__` 주입 확인
+  - Phase 3: 레거시 격리
+    - 로컬 `templates/*.html`, `static/js/*_scripts_v2.js`, `static/js/Legacy/**`를 `legacy/`로 이동 (비상 폴백)
+  - Phase 4: 품질 게이트
+    - CI에 스캐너 연결, 레거시 잔존 시 실패 처리(폴백 디렉토리만 예외)
+  - Phase 5: 테스트/릴리즈
+    - 유닛/통합 테스트 보강 후 점진 릴리즈
+
+- 산출물
+  - 갱신된 `FORM_CONFIGS`, `.env` 가이드, CI 스캐너 스텝, 테스트 케이스, 운영 가이드 업데이트
+
+
+### 작업상황 추적 (체크리스트)
+
+- 환경/설정
+  - [ ] `.env`에 `FORM_TEMPLATE_BASE_URL` 설정/검증 (예: http://localhost:8080)
+  - [ ] `ALLOWED_CORS_ORIGINS`에 외부 오리진 추가
+  - [ ] `SUBMIT_API_BASE_URL`, `APPROVAL_API_BASE_URL` 확인
+
+- FORM_CONFIGS
+  - [ ] 모든 양식 `mstPid` 최신화 (1,3,4,5,6,7,8,9)
+  - [ ] `html_template_path` → `build_rest_template_url(mstPid)` 적용
+  - [ ] 필요 양식 `items_config` 정합성 점검(list_key, date_key)
+  - [ ] `english_id`와 프론트 어댑터 매칭 확인
+
+- 라우팅/주입
+  - [ ] `/external-form` 응답에 CSS/JS/`window.__FORM_SUBMIT_BASE__` 포함 확인
+  - [ ] 외부 템플릿 서버 `/api/v1/o/form/master/{mstPid}` 200 응답 확인
+
+- 레거시 정리
+  - [ ] 로컬 `templates/*.html` → `templates/legacy/` 이동
+  - [ ] `static/js/*_scripts_v2.js` → `static/js/legacy/` 이동
+  - [ ] `static/js/Legacy/**` → `static/js/legacy/` 통합
+
+- CI/품질
+  - [ ] 스캐너 CI 스텝 추가 및 실패 기준 설정
+  - [ ] PR 코멘트에 레거시 검출 요약 노출
+
+- 테스트
+  - [ ] 유닛: 플래그/환경 기반 라우트 동작 검증
+  - [ ] 통합: 외부 템플릿 로드 + head 주입 + 어댑터 부트스트랩 확인
+  - [ ] 회귀: 양식별 제출 플로우 정상 동작
+
+
+### 이슈/작업 템플릿
+
+- 제목: [FormConfigs] {양식명} 설정 변경 ({mstPid}/{english_id})
+  - 내용:
+    - 변경 이유:
+    - 변경 전/후:
+    - 영향 범위:
+    - 테스트 항목:
+    - 롤백 방법:
+
+- 제목: [Templates] 레거시 자산 이동 ({경로})
+  - 내용:
+    - 대상 파일:
+    - 이동 경로:
+    - 폴백 정책:
+    - CI 스캐너 예외 여부:
+
+
+### 위험 요소 및 롤백 전략
+
+- 위험
+  - 외부 템플릿 서버 장애 → iframe 로드 실패
+  - CORS 설정 누락 → 브라우저 차단
+  - 어댑터/스키마 불일치 → 제출 실패
+
+- 롤백
+  - 레거시 폴더 활성화 및 로컬 라우트 임시 사용
+  - `FORM_TEMPLATE_BASE_URL`을 이전 서버로 복원
+  - CI 스캐너 임시 예외 적용(한시적)
+
+
+### 변경 이력
+
+- 2025-08-14: 리팩토링 계획·체크리스트·위험/롤백 섹션 추가

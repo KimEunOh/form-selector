@@ -9,9 +9,9 @@ def test_scan_legacy_assets_lists_expected_files(tmp_path: Path):
     result = scan_legacy_assets(str(project_root))
 
     # Basic expectations: legacy templates and scripts should be detected
-    assert any(p.startswith("templates/") for p in result.templates)
-    assert any(p.startswith("static/js/") and p.endswith("_scripts_v2.js") for p in result.legacy_v2_scripts)
-    assert any(p.startswith("static/js/Legacy/") for p in result.legacy_dir_scripts)
+    assert any(p.startswith("templates/legacy/") for p in result.templates)
+    assert any(p.startswith("static/js/legacy/") and p.endswith("_scripts_v2.js") for p in result.legacy_v2_scripts)
+    assert any(p.startswith("static/js/legacy/") for p in result.legacy_dir_scripts)
     assert any(p.startswith("static/js/external/") for p in result.external_scripts)
 
     # Routes presence should reflect current codebase

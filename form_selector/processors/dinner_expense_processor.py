@@ -169,8 +169,9 @@ class DinnerExpenseProcessor(BaseFormProcessor):
             except Exception:
                 return 0
 
+        mst_pid = str(self.form_config.get("mstPid")) if isinstance(self.form_config, dict) else "3"
         payload = {
-            "mstPid": "3",
+            "mstPid": mst_pid,
             "aprvNm": "야근 식대 신청서",
             # drafterId: snake/camel 모두 지원
             "drafterId": get_any(["drafter_id", "drafterId"], ""),

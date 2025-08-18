@@ -139,8 +139,9 @@ class AnnualLeaveProcessor(BaseFormProcessor):
             "leaveType": form_data.get("leave_type", "annual"),
             "leaveDays": form_data.get("leave_days", ""),
         }
+        mst_pid = str(self.form_config.get("mstPid")) if isinstance(self.form_config, dict) and self.form_config.get("mstPid") is not None else "1"
         payload = {
-            "mstPid": "1",  # API 명세에 맞게 string 형태로 수정
+            "mstPid": mst_pid,
             "aprvNm": "연차 신청서",
             "drafterId": drafter_id,
             "docCn": form_data.get("reason", "개인 사유"),
