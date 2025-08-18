@@ -5,7 +5,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from form_selector.schema import UserInput
-from form_selector.service import classify_and_extract_slots_for_template
+from form_selector.service import convert_form_data_to_api_payload, get_approval_info
 import os
 from dotenv import load_dotenv
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -75,6 +75,18 @@ app.mount(
     name="static",
 )
 
+# favicon 핸들러: 에셋 미제공 시 204로 응답하여 404 콘솔 소음을 줄임
+@app.get("/favicon.ico")
+async def favicon_handler():
+    return HTMLResponse(status_code=204, content="")
+
+# 폰트 404 소음 저감: Pretendard 폰트 경로를 CDN으로 리다이렉트(선택)
+@app.get("/ui/publish/font/Pretendard/{filename}")
+async def pretendard_redirect(filename: str):
+    # CDN 경로는 파일명이 'Pretendard-*.woff2|woff' 기준
+    cdn = f"https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard/{filename}"
+    return RedirectResponse(url=cdn, status_code=302)
+
 # 정적 템플릿 미리보기용 마운트 (publishing HTML들을 그대로 파일로 제공)
 _pub_primary = os.path.abspath(
     os.path.join(os.path.dirname(__file__), "templates", "publishing")
@@ -129,6 +141,8 @@ async def read_root():
 @app.post("/form-selector")
 async def form_selector_endpoint(user_input: UserInput):
     try:
+        # 지연 임포트: 테스트 수집 및 pydantic v2 호환성 문제 회피
+        from form_selector.service import classify_and_extract_slots_for_template  # type: ignore
         result = classify_and_extract_slots_for_template(user_input)
 
         if "error" in result:
@@ -368,7 +382,7 @@ def _inject_head_assets(html: str) -> str:
                 '<script src="/ui/js/external/common/slots.js"></script>',
                 '<script src="/ui/js/external/common/approver.js"></script>',
                 '<script src="/ui/js/external/common/ui_reinit.js"></script>',
-                '<script src="/ui/js/external/common/submit.js"></script>',
+                '<script src="/ui/js/external/common/submit.js?v=20250818"></script>',
                 '<script src="/ui/js/external/adapters/annual_leave.js"></script>',
                 '<script src="/ui/js/external/adapters/dinner_expense.js"></script>',
                 '<script src="/ui/js/external/adapters/transportation_expense.js"></script>',
@@ -655,7 +669,7 @@ async def render_external_form(req: ExternalFormRequest):
                 '<script src="/ui/js/external/common/slots.js"></script>',
                 '<script src="/ui/js/external/common/approver.js"></script>',
                 '<script src="/ui/js/external/common/ui_reinit.js"></script>',
-                '<script src="/ui/js/external/common/submit.js"></script>',
+                '<script src="/ui/js/external/common/submit.js?v=20250818"></script>',
                 '<script src="/ui/js/external/adapters/annual_leave.js"></script>',
                 '<script src="/ui/js/external/adapters/dinner_expense.js"></script>',
                 '<script src="/ui/js/external/adapters/transportation_expense.js"></script>',

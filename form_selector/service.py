@@ -20,8 +20,6 @@ from . import schema  # schema import 경로 수정 (service.py 기준)
 # 새로운 모듈 구조 임포트
 from .processors import get_form_processor
 
-# llm.py에서 체인 생성 함수와 SLOT_EXTRACTOR_CHAINS를 가져옴
-from .llm import get_form_classifier_chain, SLOT_EXTRACTOR_CHAINS
 
 # form_configs.py에서 사용 가능한 양식 타입 리스트를 가져옴
 from .form_configs import (
@@ -45,7 +43,6 @@ import logging
 from typing import Dict, Any, Tuple
 
 from . import schema
-from .llm import get_form_classifier_chain, SLOT_EXTRACTOR_CHAINS
 from .rag import retrieve_template
 from .form_configs import AVAILABLE_FORM_TYPES, FORM_CONFIGS
 from .processors.processor_factory import get_form_processor
@@ -141,6 +138,8 @@ def classify_and_extract_slots_for_template(
     logging.info(f"Using current_date_iso for processing: {current_date_iso}")
 
     # 1. 양식 분류
+    # 지연 임포트: 테스트 수집 시 langchain_openai의 pydantic v2 이슈를 피하기 위함
+    from .llm import get_form_classifier_chain, SLOT_EXTRACTOR_CHAINS  # noqa: WPS433
     form_classifier_chain = get_form_classifier_chain()
     try:
         classifier_result = form_classifier_chain.invoke({"input": user_input.input})

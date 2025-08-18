@@ -7,7 +7,6 @@ from pydantic import BaseModel, Field
 import json
 import logging
 
-from .llm import llm  # llm.py 에서 공유 LLM 객체 가져오기
 from langchain_core.messages import HumanMessage, AIMessage
 
 
@@ -91,6 +90,8 @@ def _call_llm_for_datetime_parsing(text: str, today_iso: str) -> Optional[str]:
     ]
 
     try:
+        # 지연 로딩: 테스트 수집 시 불필요한 LLM 초기화를 피하기 위해 함수 내부에서 임포트
+        from .llm import llm  # llm.py 에서 공유 LLM 객체 가져오기
         # 3. LLM 호출
         model_with_functions = llm.bind(functions=functions)
         response = model_with_functions.invoke(prompt)

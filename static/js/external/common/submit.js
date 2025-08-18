@@ -116,7 +116,7 @@
     }catch(e){}
 
     try{
-      var url = (SUBMIT_BASE ? (SUBMIT_BASE + '/submit-form') : '/submit-form');
+      var url = (SUBMIT_BASE ? (SUBMIT_BASE + '/api/submit-form') : '/api/submit-form');
       try{ console.log('[FormSubmit] submit url =', url, 'origin =', window.location.origin, 'base =', SUBMIT_BASE, 'formType=', formType); }catch(e){}
       try{ if(window.__FORM_DEBUG__){ console.log('[FormSubmit] payload preview =', { form_type: formType, form_data: formData }); } }catch(e){}
       var resp = await fetch(url, {
