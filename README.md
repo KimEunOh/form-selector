@@ -165,15 +165,16 @@ form-selector/
     ```
 
 4.  **환경 변수 설정:**
-    `.env.example` 파일을 복사하여 `.env` 파일을 생성하고, 실제 OpenAI API 키 등 필요한 환경 변수를 설정합니다.
+    `.env.example` 파일을 복사하여 `.env` 파일을 생성하고 값을 채웁니다.
     ```bash
     cp .env.example .env
     ```
-    ```env
-    # .env
-    OPENAI_API_KEY="sk-your_openai_api_key_here"
-    APPROVAL_API_BASE_URL="https://your-approval-api/api/v1"
-    ```
+    주요 항목:
+    - `FORM_TEMPLATE_BASE_URL`: 외부 템플릿 서버 베이스 URL (예: `http://localhost:8080`)
+    - `SUBMIT_API_BASE_URL`: 제출 API 베이스 URL (예: `http://localhost:8000`)
+    - `APPROVAL_API_BASE_URL`: 결재(상신/결재선) API 베이스 URL (예: `https://dev-api.ntoday.kr/api/v1/epaper`)
+    - `ALLOWED_CORS_ORIGINS`: 허용 오리진(쉼표 구분)
+
 
 5.  **애플리케이션 실행:**
     ```bash
@@ -230,6 +231,38 @@ form-selector/
     -   요청된 양식의 HTML 템플릿을 찾을 수 없는 경우에도 오류를 반환합니다.
 
 
+## 7. 외부 템플릿 운영 가이드 (요약)
+
+- **엔드포인트 규약 유지**: 외부 템플릿 서버는 `/api/v1/o/form/master/{mstPid}` 형태를 제공합니다. 베이스는 `.env`의 `FORM_TEMPLATE_BASE_URL`.
+- **FORM_CONFIGS 중앙 관리**: `form_selector/form_configs.py`에서 `html_template_path=build_rest_template_url(mstPid)`로 구성하고 `is_external_template=True`를 사용합니다.
+- **프록시 렌더링**: 클라이언트는 `/external-form`에 `{ form_type, slots, approver_info? }`를 POST하면 서버가 외부 템플릿을 가져와 `<head>`에 공통 CSS/JS와 `window.__FORM_SUBMIT_BASE__`를 주입한 HTML을 반환합니다.
+- **제출 베이스**: 제출은 `SUBMIT_API_BASE_URL` 기준으로 클라이언트/어댑터에서 수행합니다.
+- **CORS 권장**: `.env` `ALLOWED_CORS_ORIGINS`에 외부 템플릿 서버와 본 서버 오리진을 모두 추가합니다.
+
+### 핵심 환경변수 예시
+```env
+# 외부 템플릿 서버
+FORM_TEMPLATE_BASE_URL=http://localhost:8080
+
+# 제출/결재 API 베이스
+SUBMIT_API_BASE_URL=http://localhost:8000
+APPROVAL_API_BASE_URL=https://dev-api.ntoday.kr/api/v1/epaper
+
+# CORS
+ALLOWED_CORS_ORIGINS=http://localhost:8080,http://127.0.0.1:8080,http://localhost:8000,http://127.0.0.1:8000
+```
+
+### 라우트 요약
+- `/api/v1/o/form/master/{mstPid}`: 퍼블리싱 템플릿 반환(내부 폴백 포함), `<head>` 자산 자동 주입
+- `/external-form` (POST): 외부 템플릿 프록시 렌더(자산/부트스트랩/데이터 주입)
+- `/convert-form-to-payload`, `/api/convert-form-to-payload` (POST): 폼 데이터 → 최종 제출 Payload 변환
+- `/submit-form`, `/api/submit-form` (POST): 제출 API 호출
+
+### 체크리스트
+- `.env`에 `FORM_TEMPLATE_BASE_URL`, `SUBMIT_API_BASE_URL`, `APPROVAL_API_BASE_URL`, `ALLOWED_CORS_ORIGINS` 구성
+- `form_selector/form_configs.py`에서 각 양식 `mstPid`와 `html_template_path=build_rest_template_url(mstPid)` 확인
+- `/external-form` 응답에 공통 CSS/JS와 `window.__FORM_SUBMIT_BASE__` 포함 확인
+- 외부 템플릿 서버 `/api/v1/o/form/master/{mstPid}` 200 응답 확인
 
 
 ## 6. 향후 개선 방향 (Future Work)

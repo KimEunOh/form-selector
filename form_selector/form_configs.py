@@ -140,6 +140,34 @@ ENGLISH_TO_KOREAN_MAP = {
 }
 
 
+# --- Helpers: 중앙 설정 조회 --- #
+ENGLISH_ID_TO_CONFIG = {cfg.english_id: cfg for cfg in FORM_CONFIGS.values()}
+
+
+def get_config_by_form_identifier(identifier: str) -> Optional[FormConfig]:
+    """한국어 양식명 또는 영어 식별자로 FormConfig를 조회한다."""
+    if identifier in FORM_CONFIGS:
+        return FORM_CONFIGS[identifier]
+    if identifier in ENGLISH_ID_TO_CONFIG:
+        return ENGLISH_ID_TO_CONFIG[identifier]
+    # 역매핑 허용: 영어 식별자로 한국어 키를 찾은 뒤 반환
+    if identifier in ENGLISH_TO_KOREAN_MAP:
+        korean = ENGLISH_TO_KOREAN_MAP[identifier]
+        return FORM_CONFIGS.get(korean)
+    if identifier in KOREAN_TO_ENGLISH_MAP:
+        english = KOREAN_TO_ENGLISH_MAP[identifier]
+        return ENGLISH_ID_TO_CONFIG.get(english)
+    return None
+
+
+def get_mstpid_by_identifier(identifier: str) -> Optional[int]:
+    cfg = get_config_by_form_identifier(identifier)
+    try:
+        return int(cfg.mstPid) if cfg else None
+    except Exception:
+        return None
+
+
 def get_english_form_type(korean_form_type: str) -> str:
     """한국어 양식명을 영어 식별자로 변환
 

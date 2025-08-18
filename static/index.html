@@ -759,28 +759,7 @@
                         existingScript.remove();
                     }
 
-                    // 리팩토링된 v2 스크립트 로딩
-                    let scriptSrc = '';
-                    const formType = data.form_type;
-
-                    if (formType === '연차 신청서') {
-                        scriptSrc = 'js/annual_leave_scripts_v2.js';
-                    } else if (formType === '야근 식대 신청서' || formType === '야근식대비용 신청서') {
-                        scriptSrc = 'js/dinner_expense_scripts_v2.js';
-                    } else if (formType === '교통비 신청서') {
-                        scriptSrc = 'js/transportation_expense_scripts_v2.js';
-                    } else if (formType === '파견 및 출장 보고서') {
-                        scriptSrc = 'js/dispatch_report_scripts_v2.js';
-                    } else if (formType === '개인 경비 사용내역서') {
-                        scriptSrc = 'js/personal_expense_scripts_v2.js';
-                    } else if (formType === '법인카드 지출내역서') {
-                        scriptSrc = 'js/corporate_card_scripts_v2.js';
-                    } else if (formType === '비품/소모품 구입내역서') {
-                        scriptSrc = 'js/inventory_scripts_v2.js';
-                    } else if (formType === '구매 품의서') {
-                        scriptSrc = 'js/purchase_approval_scripts_v2.js';
-                    }
-                    
+                    // v2 로컬 스크립트 로딩 제거: 외부 폼 프록시 + 어댑터가 처리
                     const processCommonFunctions = () => {
                         requestAnimationFrame(() => {
                             console.log("[submitRequest] rAF callback triggered. Processing order: populateTimeOptions -> fillFormFields -> setTodayToDraftDate");
@@ -791,27 +770,7 @@
                         });
                     };
 
-                    if (scriptSrc) {
-                        const scriptElement = document.createElement('script');
-                        scriptElement.id = 'dynamic-form-script';
-                        scriptElement.src = scriptSrc;
-                        scriptElement.type = 'text/javascript';
-                        scriptElement.async = false; 
-
-                        scriptElement.onload = () => {
-                            console.log(`[submitRequest] Successfully loaded and executed: ${scriptSrc}`);
-                            processCommonFunctions();
-                        };
-                        scriptElement.onerror = () => {
-                            console.error(`[submitRequest] ERROR loading script: ${scriptSrc}`);
-                            processCommonFunctions(); // 스크립트 로드 실패해도 공통 함수는 시도
-                        };
-                        document.body.appendChild(scriptElement);
-                        console.log(`[submitRequest] Attempting to load script: ${scriptSrc}`);
-                    } else {
-                        console.log(`[submitRequest] No specific script to load for form_type: ${formType}`);
-                        processCommonFunctions();
-                    }
+                    processCommonFunctions();
                     
                     updateApproverInfoUI(data.approver_info);
                     submitBtn.style.display = 'block'; // 성공 시 제출 버튼 표시
