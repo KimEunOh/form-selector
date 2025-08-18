@@ -12,7 +12,16 @@
     total_expense_amount: ['totalExpenseAmount']
   };
   var normalizers = {
-    total_expense_amount: function(v){ var n = Number(String(v||'').replace(/[^\d.-]/g,'')); return isNaN(n) ? 0 : n; }
+    total_expense_amount: function(v){ var n = Number(String(v||'').replace(/[^\d.-]/g,'')); return isNaN(n) ? 0 : n; },
+    usage_status: function(v){
+      try{
+        var s = String(v||'').trim().toLowerCase();
+        if(!s) return '';
+        if(s === 'personal_cash' || s === 'cash' || s === '현금' || s === '개인현금'){ return 'personal_cash'; }
+        if(s === 'personal_card' || s === 'card' || s === '카드' || s === '개인카드'){ return 'personal_card'; }
+        return s; // 이미 코드이거나 기타 값이면 그대로
+      }catch(_){ return v; }
+    }
   };
 
   // URL 경로에서 mstPid 추출 (결재라인 조회 시 사용)
@@ -20,6 +29,19 @@
   // 금액/수량 등 숫자 파싱 유틸
   function parseNumber(value){ var n = Number(String(value||'').replace(/[^\d.-]/g,'')); return isNaN(n)?0:n; }
   function formatComma(n){ try{ var num = parseNumber(n); return num ? num.toLocaleString('ko-KR') : ''; }catch(_){ return String(n||''); } }
+
+  // 사용 현황 select를 슬롯과 동기화 (데이터 누락 시에도 보정)
+  function ensureUsageStatus(slots){
+    try{
+      var raw = (slots && (slots.usage_status || slots.usageStatus)) || '';
+      var normalized = normalizers.usage_status ? normalizers.usage_status(raw) : raw;
+      var sel = document.getElementById('usageStatus') || document.querySelector('[name="usageStatus"]');
+      if(!sel) return;
+      if(!sel.value){ sel.value = normalized || sel.getAttribute('data-selected') || ''; }
+      try{ if(window.jQuery && window.jQuery.fn && window.jQuery.fn.niceSelect){ window.jQuery(sel).val(sel.value).trigger('change'); window.jQuery(sel).niceSelect('update'); } }catch(_){ }
+      try{ sel.dispatchEvent(new Event('change',{bubbles:true})); }catch(_){ }
+    }catch(_){ }
+  }
 
   // 퍼블리싱 DOM → expense_items 배열 수집
   function collectExpenseItems(){
@@ -146,7 +168,8 @@
       setTimeout(function(){ window.ExternalSlots.fillSlots({ slots: slots||{}, aliasMap: aliasMap, normalizers: normalizers }); }, 800);
     }
 
-    try{ if(document._personalExpensePopulated !== true){ populateFromSlots(slots||{}); document._personalExpensePopulated = true; } }catch(_){ }
+    try{ if(document._personalExpensePopulated !== true){ populateFromSlots(slots||{}); setTimeout(function(){ try{ populateFromSlots(slots||{}); }catch(_){} }, 200); document._personalExpensePopulated = true; } }catch(_){ }
+    try{ ensureUsageStatus(slots||{}); }catch(_){ }
     ensureHiddenItemsAndTotals();
 
     if(window.ApproverIntegration){
