@@ -24,6 +24,38 @@
   function parseNumber(value){ var n = Number(String(value||'').replace(/[^\d.-]/g,'')); return isNaN(n)?0:n; }
   function formatComma(n){ try{ var num = parseNumber(n); return num ? num.toLocaleString('ko-KR') : ''; }catch(_){ return String(n||''); } }
 
+  // 입력 요소가 비어 있거나 플레이스홀더일 때만 값을 채우고 input/change 이벤트를 발생시킴
+  function setIfEmpty(selector, value){
+    try{
+      var el = document.querySelector(selector);
+      if(!el) return;
+      var cur = (el.value==null? '' : String(el.value).trim());
+      var isPlaceholder = /^\{[^}]*\}$/.test(cur) || /SLOT_NOT_FOUND/i.test(cur);
+      if(cur === '' || isPlaceholder){
+        el.value = value != null ? value : '';
+        try{ el.dispatchEvent(new Event('input',{bubbles:true})); }catch(_){ }
+        try{ el.dispatchEvent(new Event('change',{bubbles:true})); }catch(_){ }
+      }
+    }catch(_){ }
+  }
+
+  function getTodayYmd(){
+    try{ var d=new Date(); var y=d.getFullYear(); var m=String(d.getMonth()+1).padStart(2,'0'); var day=String(d.getDate()).padStart(2,'0'); return y+'-'+m+'-'+day; }catch(_){ return ''; }
+  }
+
+  // 기안일 필드 보강: 슬롯/오늘 기준으로 UI와 위젯 동기화
+  function ensureDraftDateField(slots){
+    try{
+      var dd = (slots && (slots.draft_date || slots.draftDate)) || '';
+      if(!dd){ dd = getTodayYmd(); }
+      if(!dd) return;
+      setIfEmpty('input[name="draftDate"]', dd);
+      setIfEmpty('#date', dd);
+      try{ if(window.jQuery){ jQuery('#date').trigger('change'); } }catch(_){ }
+      try{ if(window.UIReinit && window.UIReinit.schedule){ window.UIReinit.schedule(); } }catch(_){ }
+    }catch(_){ }
+  }
+
   // 퍼블리싱 DOM → purchase_items 배열 수집
   function collectItems(){
     var items = [];
@@ -99,7 +131,12 @@
         if(qtyEl){ qtyEl.value = it.item_quantity != null ? String(it.item_quantity) : ''; }
         if(unitPriceEl){ unitPriceEl.value = formatComma(it.item_unit_price); }
         if(totalPriceEl){ totalPriceEl.value = formatComma(it.item_total_price); }
-        if(deliDateEl){ deliDateEl.value = it.item_delivery_date || ''; try{ deliDateEl.dispatchEvent(new Event('change',{bubbles:true})); }catch(_e){} }
+        if(deliDateEl){
+          var dd = it.item_delivery_date || it.item_delivery_request_date || '';
+          deliDateEl.value = dd;
+          try{ deliDateEl.dispatchEvent(new Event('change',{bubbles:true})); }catch(_e){}
+          try{ if(window.jQuery){ jQuery(deliDateEl).trigger('change'); } }catch(_e){}
+        }
         if(supplierEl){ supplierEl.value = it.item_supplier || ''; }
         if(notesEl){ notesEl.value = it.item_notes || ''; }
         try{ var li = nameEl && nameEl.closest('li'); var tp = li && li.querySelector('.box_head .tit p'); if(tp){ tp.textContent = (nameEl && nameEl.value) || ''; } }catch(_e){}
@@ -163,9 +200,12 @@
     try{
       if(document._purchaseApprovalPopulated !== true){
         populateFromSlots(slots||{});
+        // 플러그인 초기화 이후 값을 덮어쓰는 현상 방지: 지연 재적용
+        setTimeout(function(){ try{ populateFromSlots(slots||{}); }catch(_e){} }, 200);
         document._purchaseApprovalPopulated = true;
       }
     }catch(_){ }
+    try{ ensureDraftDateField(slots||{}); }catch(_){ }
     ensureHiddenItemsAndTotals();
 
     if(window.ApproverIntegration){

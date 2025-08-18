@@ -1135,15 +1135,14 @@ def _convert_purchase_approval_to_payload(form_data: Dict[str, Any]) -> Dict[str
     """구매 품의서 폼 데이터를 API Payload로 변환 (API_명세.md 기준)"""
 
     # --- 추가된 수정 사항 ---
-    # 1. draft_date가 유효하지 않은 경우, purchase_items의 item_delivery_date를 사용
+    # 1. draft_date가 비어 있거나 유효하지 않은 경우 오늘 날짜로 기본값 설정
     draft_date = form_data.get("draft_date")
-    if not draft_date or "SLOT_NOT_FOUND" in draft_date:
-        if form_data.get("purchase_items") and form_data["purchase_items"][0].get(
-            "item_delivery_date"
-        ):
-            draft_date = form_data["purchase_items"][0]["item_delivery_date"]
-        else:
-            draft_date = ""  # 그래도 없으면 빈 문자열로 초기화
+    if not draft_date or (isinstance(draft_date, str) and "SLOT_NOT_FOUND" in draft_date):
+        try:
+            from datetime import datetime as _dt
+            draft_date = _dt.now().date().isoformat()
+        except Exception:
+            draft_date = ""
     # -----------------------
 
     # API_명세.md에 따른 표준 구조
