@@ -41,8 +41,8 @@ class PurchaseApprovalProcessor(BaseFormProcessor):
                 result[f"item_unit_price_{i}"] = item.get("item_unit_price", 0)
                 result[f"item_total_price_{i}"] = item.get("item_total_price", 0)
 
-                # 납기일 처리 (변환된 item_delivery_date 우선, 없으면 원본 사용)
-                delivery_date = item.get("item_delivery_request_date") or item.get(
+                # 납기일 처리 (변환된 item_delivery_date 우선, 없으면 원본/요청일 사용)
+                delivery_date = item.get("item_delivery_date") or item.get(
                     "item_delivery_request_date", ""
                 )
                 result[f"item_delivery_date_{i}"] = delivery_date
@@ -182,6 +182,11 @@ class PurchaseApprovalProcessor(BaseFormProcessor):
             ),
             "specialNotes": get_any(["special_notes", "specialNotes"], ""),
         }
+        # 기안일도 apdInfo에 포함
+        try:
+            apd_info_dict["draftDate"] = draft_date
+        except Exception:
+            pass
         final_apd_info_str = json.dumps(
             convert_keys_to_camel(apd_info_dict), ensure_ascii=False
         )
@@ -201,6 +206,12 @@ class PurchaseApprovalProcessor(BaseFormProcessor):
 
         # 5. amountList를 구성합니다 (camelCase로 변환된 items_camel 사용).
         draft_date = normalize_ymd(get_any(["draft_date", "draftDate"], ""))
+        # 기안일 미입력 시 오늘 날짜로 기본값 설정
+        if not draft_date:
+            try:
+                draft_date = datetime.now().date().isoformat()
+            except Exception:
+                draft_date = ""
         logging.info(
             f"PurchaseApprovalProcessor: Processing {len(items_camel) if items_camel else 0} items for amountList"
         )
