@@ -219,6 +219,9 @@ async def render_external_form(req: ExternalFormRequest):
                 '<link rel="stylesheet" href="/ui/publish/plugins/dropzone/dropzone.min.css">',
                 '<link rel="stylesheet" href="/ui/publish/scss/style.min.css">',
                 '<link rel="stylesheet" href="/ui/publish/scss/style.css">',
+                # 폰트 CDN(로컬 Pretendard 미존재 시 404 방지). 로컬 CSS 이후에 로드하여 CDN 선언이 우선되도록 함
+                '<link rel="preconnect" href="https://cdn.jsdelivr.net">',
+                '<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/pretendard.min.css">',
                 '<script src="/ui/publish/plugins/jquery/jquery-3.7.1.min.js"></script>',
                 '<script src="/ui/publish/plugins/jquery/jquery-ui-1.14.1.min.js"></script>',
                 '<script src="/ui/publish/plugins/jquery.nice-select.min.js"></script>',
@@ -231,7 +234,7 @@ async def render_external_form(req: ExternalFormRequest):
                 '<script src="/ui/js/external/common/slots.js"></script>',
                 '<script src="/ui/js/external/common/approver.js"></script>',
                 '<script src="/ui/js/external/common/ui_reinit.js"></script>',
-                '<script src="/ui/js/external/common/submit.js"></script>',
+                '<script src="/ui/js/external/common/submit.js?v=20250818"></script>',
                 '<script src="/ui/js/external/adapters/annual_leave.js"></script>',
                 '<script src="/ui/js/external/adapters/dinner_expense.js"></script>',
                 '<script src="/ui/js/external/adapters/transportation_expense.js"></script>',

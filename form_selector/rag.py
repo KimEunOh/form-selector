@@ -6,11 +6,9 @@ VectorStore를 사용하여 HTML 템플릿을 검색합니다.
 
 import os
 import logging
-from typing import List, Optional
+from typing import List, Optional, Any
 
 import httpx
-from langchain_community.vectorstores import FAISS
-from langchain_openai import OpenAIEmbeddings
 from langchain_core.documents import Document
 
 # --- VectorStore 설정 --- #
@@ -23,7 +21,8 @@ FAISS_INDEX_PATH = os.path.abspath(
 from .form_configs import FORM_CONFIGS
 
 # 전역 VectorStore 인스턴스 (앱 로드 시 초기화 권장)
-vector_store: Optional[FAISS] = None
+# 타입 의존성으로 인한 임포트 오류를 피하기 위해 Any 사용 후 런타임에서 로드
+vector_store: Optional[Any] = None
 
 # 로거 설정
 logger = logging.getLogger(__name__)
@@ -54,12 +53,23 @@ def fetch_template_from_api(template_url: str) -> Optional[str]:
         return None
 
 
-def _build_or_load_vector_store() -> FAISS:
+def _build_or_load_vector_store() -> Optional[Any]:
     """FAISS 인덱스를 로드하거나, 없으면 빌드하고 저장합니다.
     로컬 파일과 외부 API URL을 모두 지원합니다."""
     global vector_store
     if vector_store:
         return vector_store
+
+    # 지연 임포트: 테스트 수집 시 langchain_openai / pydantic v2 이슈 회피
+    try:
+        from langchain_community.vectorstores import FAISS  # type: ignore
+        from langchain_openai import OpenAIEmbeddings  # type: ignore
+    except Exception as e:
+        logger.warning(
+            "LangChain vector store dependencies not available; RAG disabled. Reason: %s",
+            e,
+        )
+        return None
 
     embeddings = OpenAIEmbeddings()
 
