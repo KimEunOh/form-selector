@@ -92,6 +92,7 @@ def _call_llm_for_datetime_parsing(text: str, today_iso: str) -> Optional[str]:
     try:
         # 지연 로딩: 테스트 수집 시 불필요한 LLM 초기화를 피하기 위해 함수 내부에서 임포트
         from .llm import llm  # llm.py 에서 공유 LLM 객체 가져오기
+
         # 3. LLM 호출
         model_with_functions = llm.bind(functions=functions)
         response = model_with_functions.invoke(prompt)
@@ -290,6 +291,22 @@ def parse_relative_date_to_iso(
         return (today + timedelta(days=2)).isoformat()
     if processed_str in ["그저께", "그끄제"]:
         return (today - timedelta(days=2)).isoformat()
+
+    # 1-b. 구분자(.) 또는 (/) 기반 절대 날짜(Y-m-d, Y.m.d, Y/m/d) 직접 정규화
+    # 예: "2025.8.2" 또는 "2025/08/22" -> "2025-08-22"
+    try:
+        m = re.match(
+            r"^\s*(\d{4})[\./-](\d{1,2})[\./-](\d{1,2})\.?\s*$", original_date_str
+        )
+        if m:
+            y, mo, d = m.group(1), int(m.group(2)), int(m.group(3))
+            result = f"{y}-{mo:02d}-{d:02d}"
+            logging.debug(
+                f"Dot/slash date normalized: '{original_date_str}' -> '{result}'"
+            )
+            return result
+    except Exception:
+        pass
 
     # 2. "YYYY년 MM월 DD일", "MM월 DD일", "YYYY-MM-DD", "MM/DD/YYYY" 등 dateutil.parser로 시도
     try:
@@ -644,6 +661,19 @@ def parse_duration_to_days(text: str) -> Optional[float]:
         return None
 
     text = text.strip()
+    # 상대 날짜 키워드는 기간이 아니므로 조용히 패스
+    if text in [
+        "오늘",
+        "금일",
+        "내일",
+        "명일",
+        "어제",
+        "작일",
+        "모레",
+        "그저께",
+        "그끄제",
+    ]:
+        return None
     value = None
 
     # 1. 'X월 Y일' 형식의 날짜 패턴인지 먼저 확인. 날짜면 기간이 아님.

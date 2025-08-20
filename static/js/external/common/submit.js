@@ -7,6 +7,13 @@
       SUBMIT_BASE = String(window.parent.location.origin).replace(/\/$/, '');
     }
   }catch(_){ }
+  // 프로토콜 누락 시 자동 보정 (예: 192.168.10.92:8000 → http://192.168.10.92:8000)
+  try{
+    if(SUBMIT_BASE && !/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(SUBMIT_BASE)){
+      var proto = (window.parent && window.parent.location && window.parent.location.protocol) || window.location.protocol || 'http:';
+      SUBMIT_BASE = proto + '//' + SUBMIT_BASE.replace(/^\/\//,'');
+    }
+  }catch(_){ }
   try{ console.log('[FormSubmit][DEBUG] SUBMIT_BASE=', SUBMIT_BASE, 'location.origin=', window.location.origin); }catch(_){ }
   function getQueryParam(name){
     try{ var url = new URL(window.location.href); return url.searchParams.get(name); }catch(e){ return null; }
@@ -116,7 +123,19 @@
     }catch(e){}
 
     try{
-      var url = (SUBMIT_BASE ? (SUBMIT_BASE + '/api/submit-form') : '/api/submit-form');
+      var effectiveOrigin = SUBMIT_BASE;
+      try{
+        if(!effectiveOrigin && window.parent && window.parent.location && window.parent.location.origin){
+          effectiveOrigin = String(window.parent.location.origin);
+        }
+        if(!effectiveOrigin){ effectiveOrigin = String(window.location.origin || ''); }
+        effectiveOrigin = effectiveOrigin.replace(/\/$/, '');
+        if(effectiveOrigin && !/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(effectiveOrigin)){
+          var proto2 = (window.parent && window.parent.location && window.parent.location.protocol) || window.location.protocol || 'http:';
+          effectiveOrigin = proto2 + '//' + effectiveOrigin.replace(/^\/\//,'');
+        }
+      }catch(_){ }
+      var url = (effectiveOrigin ? (effectiveOrigin + '/api/submit-form') : '/api/submit-form');
       try{ console.log('[FormSubmit] submit url =', url, 'origin =', window.location.origin, 'base =', SUBMIT_BASE, 'formType=', formType); }catch(e){}
       try{ if(window.__FORM_DEBUG__){ console.log('[FormSubmit] payload preview =', { form_type: formType, form_data: formData }); } }catch(e){}
       var resp = await fetch(url, {

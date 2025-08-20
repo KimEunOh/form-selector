@@ -140,6 +140,7 @@ def classify_and_extract_slots_for_template(
     # 1. 양식 분류
     # 지연 임포트: 테스트 수집 시 langchain_openai의 pydantic v2 이슈를 피하기 위함
     from .llm import get_form_classifier_chain, SLOT_EXTRACTOR_CHAINS  # noqa: WPS433
+
     form_classifier_chain = get_form_classifier_chain()
     try:
         classifier_result = form_classifier_chain.invoke({"input": user_input.input})
@@ -687,6 +688,51 @@ def convert_form_data_to_api_payload(form_type: str, form_data: dict) -> dict:
     except Exception:
         pass
 
+    # 4) 날짜 필드 일괄 정규화 (서버 측 방어로직)
+    try:
+        from .converters import DateConverter
+
+        base_date_iso = datetime.now().date().isoformat()
+        ft = str(form_type)
+        prefer_past_flag = False
+        # 비용/정산 계열은 과거 지향
+        if ft in [
+            "personal_expense_report",
+            "corporate_card_statement",
+            "dinner_expense",
+            "transportation_expense",
+        ]:
+            prefer_past_flag = True
+        # 구매 품의서 / 비품·소모품은 요청 성향이므로 미래 지향(기본 False 유지)
+        elif ft in [
+            "purchase_approval_form",
+            "inventory_purchase_report",
+        ]:
+            prefer_past_flag = False
+        # 연차/출장은 LLM time_context 우선 사용 (없으면 기본 미래 지향)
+        elif ft in [
+            "annual_leave",
+            "dispatch_businesstrip_report",
+        ]:
+            try:
+                tc = (form_data.get("time_context") or "").upper()
+                if tc == "PAST":
+                    prefer_past_flag = True
+                elif tc == "FUTURE":
+                    prefer_past_flag = False
+            except Exception:
+                pass
+        dc = DateConverter()
+        form_data = dc.convert_date_fields(
+            form_data, base_date_iso, prefer_past=prefer_past_flag
+        )
+        form_data = dc.convert_general_date_slots(
+            form_data, base_date_iso, prefer_past=prefer_past_flag
+        )
+        logger.info("Date fields normalized in server-side pre-processing")
+    except Exception as e:
+        logger.warning(f"Server-side date normalization skipped: {e}")
+
     try:
         # V2 프로세서 사용 시도 (FormConfig 주입)
         processor = None
@@ -1137,9 +1183,12 @@ def _convert_purchase_approval_to_payload(form_data: Dict[str, Any]) -> Dict[str
     # --- 추가된 수정 사항 ---
     # 1. draft_date가 비어 있거나 유효하지 않은 경우 오늘 날짜로 기본값 설정
     draft_date = form_data.get("draft_date")
-    if not draft_date or (isinstance(draft_date, str) and "SLOT_NOT_FOUND" in draft_date):
+    if not draft_date or (
+        isinstance(draft_date, str) and "SLOT_NOT_FOUND" in draft_date
+    ):
         try:
             from datetime import datetime as _dt
+
             draft_date = _dt.now().date().isoformat()
         except Exception:
             draft_date = ""
