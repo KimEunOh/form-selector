@@ -200,17 +200,47 @@ def classify_and_extract_slots_for_template(
         logging.warning(
             f"Template not found for form_type: {form_type} with keywords: {keywords}"
         )
-        # RAG를 통해 템플릿을 찾지 못한 경우, 사용자에게 알립니다.
-        # TEMPLATE_FILENAME_MAP을 사용하여 파일 시스템에 해당 form_type의 기본 템플릿이 존재하는지 확인하는
-        # 추가적인 방어 로직을 넣을 수도 있지만, 현재는 retrieve_template 실패 시 바로 오류로 처리합니다.
-        return {
-            "error": "TEMPLATE_NOT_FOUND",
-            "message_to_user": f"'{form_type}' 양식의 내용을 찾을 수 없습니다. 검색어를 변경하거나 관리자에게 문의해주세요.",
-            "form_type": form_type,
-            "keywords": keywords,
-            "original_input": user_input.input,
-            "available_forms": AVAILABLE_FORM_TYPES,
-        }
+        # 방어 로직: FORM_CONFIGS 기반으로 직접 템플릿 가져오기 시도 (외부 URL 또는 로컬 파일)
+        fallback_html: Optional[str] = None
+        try:
+            cfg = FORM_CONFIGS.get(form_type)
+            if cfg and getattr(cfg, "html_template_path", None):
+                path_or_url = cfg.html_template_path
+                if isinstance(path_or_url, str) and path_or_url.startswith(
+                    ("http://", "https://")
+                ):
+                    try:
+                        with httpx.Client(timeout=10.0) as client:
+                            resp = client.get(path_or_url)
+                            resp.raise_for_status()
+                            fallback_html = resp.text
+                            logging.info(
+                                f"Fetched template via fallback HTTP for '{form_type}' from {path_or_url}"
+                            )
+                    except Exception as e:
+                        logging.warning(
+                            f"Fallback HTTP fetch failed for '{form_type}' from {path_or_url}: {e}"
+                        )
+                else:
+                    # 요구사항: 로컬 파일 폴백은 시도하지 않음
+                    logging.info(
+                        f"Skipping local file fallback for '{form_type}'. Only external URL fallback is allowed."
+                    )
+        except Exception as e:
+            logging.warning(f"Template fallback attempt errored for '{form_type}': {e}")
+
+        if fallback_html:
+            retrieved_template_html = fallback_html
+        else:
+            # 최종 실패: 에러 응답 반환
+            return {
+                "error": "TEMPLATE_NOT_FOUND",
+                "message_to_user": f"'{form_type}' 양식의 내용을 찾을 수 없습니다. 검색어를 변경하거나 관리자에게 문의해주세요.",
+                "form_type": form_type,
+                "keywords": keywords,
+                "original_input": user_input.input,
+                "available_forms": AVAILABLE_FORM_TYPES,
+            }
     logging.info(f"Retrieved template for form_type: {form_type}")
 
     # 3단계: 양식별 슬롯 추출
@@ -1432,15 +1462,15 @@ def _convert_personal_expense_to_payload(form_data: Dict[str, Any]) -> Dict[str,
 
 
 def _convert_corporate_card_to_payload(form_data: Dict[str, Any]) -> Dict[str, Any]:
-    """법인 카드 사용 내역서 폼 데이터를 API Payload로 변환 (API_명세.md 기준)"""
+    """법인 카드 사용내역서 폼 데이터를 API Payload로 변환 (API_명세.md 기준)"""
 
     # API_명세.md에 따른 표준 구조
     mst_pid_str = str(get_mstpid_by_identifier("corporate_card_statement") or 9)
     payload = {
         "mstPid": mst_pid_str,  # API 명세에 맞게 string 형태로 수정
-        "aprvNm": form_data.get("title", "법인 카드 사용 내역서"),
+        "aprvNm": form_data.get("title", "법인 카드 사용내역서"),
         "drafterId": form_data.get("drafterId", "00009"),
-        "docCn": form_data.get("expense_reason", "법인카드 사용 내역서"),
+        "docCn": form_data.get("expense_reason", "법인카드 사용내역서"),
         "apdInfo": json.dumps(
             {
                 "card_number": form_data.get("card_number", ""),

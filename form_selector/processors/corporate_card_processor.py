@@ -83,7 +83,7 @@ class CorporateCardProcessor(BaseFormProcessor):
     }
 
     def preprocess_slots(self, slots: Dict[str, Any]) -> Dict[str, Any]:
-        """법인카드 사용 내역서 전처리"""
+        """법인카드 사용내역서 전처리"""
         # card_usage_items가 있고 statement_date가 없는 경우, 첫 아이템 날짜로 채움
         if (
             "card_usage_items" in slots
@@ -179,7 +179,7 @@ class CorporateCardProcessor(BaseFormProcessor):
         return slots
 
     def postprocess_slots(self, slots: Dict[str, Any]) -> Dict[str, Any]:
-        """법인카드 사용 내역서 후처리"""
+        """법인카드 사용내역서 후처리"""
         return slots
 
     def convert_to_api_payload(self, form_data: Dict[str, Any]) -> Dict[str, Any]:
@@ -234,7 +234,7 @@ class CorporateCardProcessor(BaseFormProcessor):
 
         # 1. form_data에서 필요한 데이터를 snake/camel 혼용으로 가져옵니다.
         doc_cn_reason = get_any(
-            ["expense_reason", "expenseReason"], "법인카드 사용 내역서"
+            ["expense_reason", "expenseReason"], "법인카드 사용내역서"
         )
         items_snake = form_data.get("card_usage_items", [])
         # 문자열로 전달된 hidden JSON 방어 처리
@@ -268,7 +268,11 @@ class CorporateCardProcessor(BaseFormProcessor):
         )
 
         # 4. 기본 페이로드 구조를 설정합니다.
-        mst_pid = str(self.form_config.get("mstPid")) if isinstance(self.form_config, dict) else "9"
+        mst_pid = (
+            str(self.form_config.get("mstPid"))
+            if isinstance(self.form_config, dict)
+            else "9"
+        )
         payload = {
             "mstPid": mst_pid,
             "aprvNm": "법인카드 지출내역서",
