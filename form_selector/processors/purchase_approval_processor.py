@@ -170,7 +170,15 @@ class PurchaseApprovalProcessor(BaseFormProcessor):
             except Exception:
                 items_camel = []
 
-        # 3. 변환된 데이터를 사용하여 apdInfo JSON 문자열을 생성합니다. (items 제외)
+        # 3. draft_date를 먼저 계산하여 apdInfo 및 이후 로직에서 공통 사용
+        draft_date = normalize_ymd(get_any(["draft_date", "draftDate"], ""))
+        if not draft_date:
+            try:
+                draft_date = datetime.now().date().isoformat()
+            except Exception:
+                draft_date = ""
+
+        # 4. 변환된 데이터를 사용하여 apdInfo JSON 문자열을 생성합니다. (items 제외)
         apd_info_dict = {
             "deliveryLocation": get_any(["delivery_location", "deliveryLocation"], ""),
             "paymentTerms": get_any(["payment_terms", "paymentTerms"], ""),
@@ -181,18 +189,18 @@ class PurchaseApprovalProcessor(BaseFormProcessor):
                 get_any(["total_purchase_amount", "totalPurchaseAmount"], 0)
             ),
             "specialNotes": get_any(["special_notes", "specialNotes"], ""),
+            "draftDate": draft_date,
         }
-        # 기안일도 apdInfo에 포함
-        try:
-            apd_info_dict["draftDate"] = draft_date
-        except Exception:
-            pass
         final_apd_info_str = json.dumps(
             convert_keys_to_camel(apd_info_dict), ensure_ascii=False
         )
 
-        # 4. 기본 페이로드 구조를 설정합니다.
-        mst_pid = str(self.form_config.get("mstPid")) if isinstance(self.form_config, dict) else "7"
+        # 5. 기본 페이로드 구조를 설정합니다.
+        mst_pid = (
+            str(self.form_config.get("mstPid"))
+            if isinstance(self.form_config, dict)
+            else "7"
+        )
         payload = {
             "mstPid": mst_pid,
             "aprvNm": "구매 품의서",
@@ -204,14 +212,7 @@ class PurchaseApprovalProcessor(BaseFormProcessor):
             "amountList": [],
         }
 
-        # 5. amountList를 구성합니다 (camelCase로 변환된 items_camel 사용).
-        draft_date = normalize_ymd(get_any(["draft_date", "draftDate"], ""))
-        # 기안일 미입력 시 오늘 날짜로 기본값 설정
-        if not draft_date:
-            try:
-                draft_date = datetime.now().date().isoformat()
-            except Exception:
-                draft_date = ""
+        # 6. amountList를 구성합니다 (camelCase로 변환된 items_camel 사용).
         logging.info(
             f"PurchaseApprovalProcessor: Processing {len(items_camel) if items_camel else 0} items for amountList"
         )

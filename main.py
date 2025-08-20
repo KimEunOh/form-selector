@@ -42,6 +42,7 @@ try:
     from app.api.forms import router as forms_router
 
     from app.api.external_form import router as external_form_router
+
     app.include_router(forms_router)
     app.include_router(external_form_router)
 except Exception:
@@ -54,7 +55,7 @@ if settings and getattr(settings, "allowed_origins_list", None):
 else:
     ALLOWED_CORS_ORIGINS = os.getenv(
         "ALLOWED_CORS_ORIGINS",
-        "http://localhost:8080,http://127.0.0.1:8080,http://localhost:8000,http://127.0.0.1:8000,null",
+        "http://localhost:8080,http://127.0.0.1:8080,http://localhost:8000,http://127.0.0.1:8000,192.168.10.92:8000,192.168.10.92:8080,null",
     )
     _origins = [o.strip() for o in ALLOWED_CORS_ORIGINS.split(",") if o.strip()]
 app.add_middleware(
@@ -75,10 +76,12 @@ app.mount(
     name="static",
 )
 
+
 # favicon 핸들러: 에셋 미제공 시 204로 응답하여 404 콘솔 소음을 줄임
 @app.get("/favicon.ico")
 async def favicon_handler():
     return HTMLResponse(status_code=204, content="")
+
 
 # 폰트 404 소음 저감: Pretendard 폰트 경로를 CDN으로 리다이렉트(선택)
 @app.get("/ui/publish/font/Pretendard/{filename}")
@@ -86,6 +89,7 @@ async def pretendard_redirect(filename: str):
     # CDN 경로는 파일명이 'Pretendard-*.woff2|woff' 기준
     cdn = f"https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard/{filename}"
     return RedirectResponse(url=cdn, status_code=302)
+
 
 # 정적 템플릿 미리보기용 마운트 (publishing HTML들을 그대로 파일로 제공)
 _pub_primary = os.path.abspath(
@@ -118,7 +122,9 @@ try:
         for cfg in FORM_CONFIGS.values()
         if cfg.english_id in _PUB_FILENAME_BY_EN_ID
     }
-    MSTPID_TO_ENGLISH_ID = {int(cfg.mstPid): cfg.english_id for cfg in FORM_CONFIGS.values()}
+    MSTPID_TO_ENGLISH_ID = {
+        int(cfg.mstPid): cfg.english_id for cfg in FORM_CONFIGS.values()
+    }
 except Exception:
     MSTPID_TO_PUBLISHING_FILENAME = {
         1: "annualLeaveForm.html",
@@ -130,7 +136,16 @@ except Exception:
         8: "personalExpenseForm.html",
         9: "corCreditCardForm.html",
     }
-    MSTPID_TO_ENGLISH_ID = {1: "annual_leave", 3: "dinner_expense", 4: "transportation_expense", 5: "dispatch_businesstrip_report", 6: "inventory_purchase_report", 7: "purchase_approval_form", 8: "personal_expense_report", 9: "corporate_card_statement"}
+    MSTPID_TO_ENGLISH_ID = {
+        1: "annual_leave",
+        3: "dinner_expense",
+        4: "transportation_expense",
+        5: "dispatch_businesstrip_report",
+        6: "inventory_purchase_report",
+        7: "purchase_approval_form",
+        8: "personal_expense_report",
+        9: "corporate_card_statement",
+    }
 
 
 @app.get("/")
@@ -143,6 +158,7 @@ async def form_selector_endpoint(user_input: UserInput):
     try:
         # 지연 임포트: 테스트 수집 및 pydantic v2 호환성 문제 회피
         from form_selector.service import classify_and_extract_slots_for_template  # type: ignore
+
         result = classify_and_extract_slots_for_template(user_input)
 
         if "error" in result:
@@ -312,9 +328,7 @@ async def fetch_my_line_endpoint(request: form_schema.ApproverInfoRequest):
 # --- 2단계 변환/제출 엔드포인트는 app/api/forms.py로 이관 --- #
 
 
-
 # FastAPI 엔트리포인트 및 라우터 정의 예정
-
 
 
 # ================== 외부 양식 프록시 렌더링은 app/api/external_form.py로 이관 ==================
@@ -355,7 +369,7 @@ def _inject_head_assets(html: str) -> str:
         submit_base = (
             settings.SUBMIT_API_BASE_URL
             if settings and getattr(settings, "SUBMIT_API_BASE_URL", None)
-            else os.getenv("SUBMIT_API_BASE_URL", "http://localhost:8000")
+            else os.getenv("SUBMIT_API_BASE_URL", "")
         )
         head_assets = "\n".join(
             [
@@ -429,11 +443,11 @@ async def render_publishing_html(file_path: str):
             os.path.join(os.path.dirname(__file__), "templates", "publishing")
         )
         base_dir_legacy = os.path.abspath(
-            os.path.join(
-                os.path.dirname(__file__), "templates", "legacy", "publishing"
-            )
+            os.path.join(os.path.dirname(__file__), "templates", "legacy", "publishing")
         )
-        base_dir = base_dir_primary if os.path.isdir(base_dir_primary) else base_dir_legacy
+        base_dir = (
+            base_dir_primary if os.path.isdir(base_dir_primary) else base_dir_legacy
+        )
         # 디렉토리 탈출 방지
         target_path = os.path.abspath(os.path.join(base_dir, file_path))
         if not target_path.startswith(base_dir):
@@ -472,11 +486,11 @@ async def render_publishing_by_mstpid(mstPid: int):
             os.path.join(os.path.dirname(__file__), "templates", "publishing")
         )
         base_dir_legacy = os.path.abspath(
-            os.path.join(
-                os.path.dirname(__file__), "templates", "legacy", "publishing"
-            )
+            os.path.join(os.path.dirname(__file__), "templates", "legacy", "publishing")
         )
-        base_dir = base_dir_primary if os.path.isdir(base_dir_primary) else base_dir_legacy
+        base_dir = (
+            base_dir_primary if os.path.isdir(base_dir_primary) else base_dir_legacy
+        )
         target_path = os.path.abspath(os.path.join(base_dir, filename))
         if not os.path.exists(target_path) or not os.path.isfile(target_path):
             raise HTTPException(
@@ -648,7 +662,7 @@ async def render_external_form(req: ExternalFormRequest):
         submit_base = (
             settings.SUBMIT_API_BASE_URL
             if settings and getattr(settings, "SUBMIT_API_BASE_URL", None)
-            else os.getenv("SUBMIT_API_BASE_URL", "http://localhost:8000")
+            else os.getenv("SUBMIT_API_BASE_URL", "")
         )
         head_assets = "\n".join(
             [

@@ -72,7 +72,9 @@ async def submit_form(request: dict, settings=Depends(get_settings)):
     api_base_url = (
         settings.APPROVAL_API_BASE_URL
         if settings and getattr(settings, "APPROVAL_API_BASE_URL", None)
-        else os.getenv("APPROVAL_API_BASE_URL", "https://dev-api.ntoday.kr/api/v1/epaper")
+        else os.getenv(
+            "APPROVAL_API_BASE_URL", "https://dev-api.ntoday.kr/api/v1/epaper"
+        )
     )
     submit_url = f"{api_base_url}/register"
 
@@ -123,5 +125,3 @@ async def submit_form(request: dict, settings=Depends(get_settings)):
                 "details": str(e),
             },
         )
-
-

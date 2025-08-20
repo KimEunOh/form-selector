@@ -193,6 +193,31 @@
         }
       }, true);
 
+      // 입력 포맷터/마스크 적용 시 즉시 반영되지 않는 케이스 보강
+      document.addEventListener('keyup', function(e){
+        var t = e && e.target; if(!t) return;
+        if ((t.id && /^amount\d+$/.test(t.id)) || (t.name && /^amount\d+$/.test(t.name))) {
+          ensureHiddenItemsField();
+        }
+      }, true);
+      document.addEventListener('blur', function(e){
+        var t = e && e.target; if(!t) return;
+        if ((t.id && /^(amount|notes)\d+$/.test(t.id)) || (t.name && /^(amount|notes)\d+$/.test(t.name))) {
+          ensureHiddenItemsField();
+        }
+      }, true);
+      // nice-select에서 옵션 클릭 시에도 변경 반영 (내부 select 값 갱신 이후 실행되도록 지연)
+      document.addEventListener('click', function(e){
+        var el = e && e.target; if(!el) return;
+        var ns = el.closest && el.closest('.nice-select');
+        if (ns && (el.classList && (el.classList.contains('option') || el.classList.contains('current')))) {
+          setTimeout(function(){
+            try { ensureHiddenItemsField(); } catch(_e){}
+            try { var sel = ns.previousElementSibling; if (sel) { updateBoxTitleForTarget(sel); } } catch(_e){}
+          }, 30);
+        }
+      }, true);
+
       // 퍼블리싱 DOM의 행 추가/삭제 버튼 처리
       document.addEventListener('click', function(e){
         var btn = e.target;

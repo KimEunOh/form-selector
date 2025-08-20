@@ -443,6 +443,8 @@
     // DRAFTER_LIST를 외부 파일에서 로드하고, sessionStorage를 활용하여 로그인 상태를 유지합니다.
     let selectedDrafter = null;
 
+
+
     function initializeDrafter() {
         const storedDrafterJSON = sessionStorage.getItem('selectedDrafter');
         if (storedDrafterJSON) {
@@ -623,7 +625,7 @@
             currentFormResponse = null; // 이전 응답 초기화
 
             try {
-                const response = await fetch('http://localhost:8000/form-selector', {
+                const response = await fetch('/form-selector', {
                     method: 'post',
                     headers: {
                         'Content-Type': 'application/json',
@@ -693,19 +695,13 @@
                     updateApproverInfoUI(null); 
                 } else {
                     const currentFormType = data.form_type;
-                    // 외부 URL로 제공되는 폼 목록 (iframe + /external-form 프록시 사용)
-                    const externalForms = [
-                        '연차 신청서',
-                        '야근식대비용 신청서',
-                        '교통비 신청서',
-                        '파견 및 출장 보고서',
-                        '비품/소모품 구입내역서',
-                        '구매 품의서',
-                        '개인 경비 사용내역서',
-                        '법인카드 지출내역서'
-                    ];
+                    // 외부 폼 분기는 문자열 매칭 대신 mstPid 기반으로 결정
+                    // 운영 기준 외부 템플릿 PID: 1,3,4,5,6,7,8,9
+                    const externalMstPids = [1, 3, 4, 5, 6, 7, 8, 9];
+                    const pidNum = Number(data.mstPid);
+                    const isExternal = Number.isInteger(pidNum) && externalMstPids.includes(pidNum);
 
-                    if (externalForms.includes(currentFormType)) {
+                    if (isExternal) {
                         console.log(`[submitRequest] External form detected: ${currentFormType}. Rendering via /external-form proxy.`);
                         try {
                             const mergedSlots = Object.assign({}, data.slots || {}, {
@@ -1706,5 +1702,6 @@
             }
         }
     </script>
-</body>
+    
+  </body>
 </html> 
