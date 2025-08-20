@@ -78,6 +78,32 @@
     try{ if (typeof inputActive === 'function'){ inputActive('body'); } }catch(e){}
   }
 
+  // 공통 위임 핸들러: 퍼블리싱 인라인 스크립트(jQuery 의존)가 실패해도 동작 보장
+  function bindCommonDelegates(){
+    if (window._UIReinitDelegatesBound === true) return;
+    window._UIReinitDelegatesBound = true;
+    document.addEventListener('click', function(e){
+      var t = e && e.target; if(!t) return;
+      // li 토글: 교통비/기타 상세 내역 펼침 버튼
+      var el = t;
+      while(el && el !== document){
+        try{
+          if (el.matches && el.matches('.detail_area ul > li .btn_arr')){
+            var li = el.closest && el.closest('li');
+            if(li){ li.classList.toggle('active'); e.preventDefault(); }
+            return;
+          }
+          if (el.matches && el.matches('.approval_line .btn_arr')){
+            var al = el.closest && el.closest('.approval_line');
+            if(al){ al.classList.toggle('active'); e.preventDefault(); }
+            return;
+          }
+        }catch(_){ }
+        el = el.parentElement;
+      }
+    }, true);
+  }
+
   // 휴리스틱: 포커스 시 날짜/시간 입력에 자동으로 picker 바인딩
   function bindFocusBasedReinit(){
     if (window._UIReinitFocusBound === true) return;
@@ -108,6 +134,7 @@
     tryReinitDatepickers();
     tryReinitTimepickers();
     bindFocusBasedReinit();
+    bindCommonDelegates();
   }
 
   function schedule(){
