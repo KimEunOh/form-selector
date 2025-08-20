@@ -255,9 +255,11 @@ class ExpenseItem(BaseModel):
 
 
 class PersonalExpenseReportSlots(BaseModel):
-    """개인경비 사용내역서 필드"""
+    """개인 경비 사용내역서 필드"""
 
-    title: Optional[str] = Field(default="개인경비 사용내역", description="문서 제목")
+    title: Optional[str] = Field(
+        default="개인 경비 사용내역서서", description="문서 제목"
+    )
     draft_date: Optional[str] = Field(None, description="기안일 (자연어 날짜)")
     usage_status: Optional[UsageStatusEnum] = Field(
         None, description="사용 현황 (personal_cash 또는 personal_card)"
@@ -290,7 +292,7 @@ class CardUsageItem(BaseModel):
 
 
 class CorporateCardStatementSlots(BaseModel):
-    """법인카드 사용 내역서의 슬롯 정보 모델"""
+    """법인카드 사용내역서의 슬롯 정보 모델"""
 
     card_number: Optional[str] = Field(None, description="카드번호")
     statement_date: Optional[str] = Field(None, description="명세서 기준일")
@@ -341,6 +343,7 @@ class ApproverInfoResponse(BaseModel):
 
 class ResignationLetterSlots(BaseModel):
     """사직서 슬롯 모델"""
+
     employee_name: str = Field(description="직원 성명")
     department: str = Field(description="부서명")
     position: str = Field(description="직급")
