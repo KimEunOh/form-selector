@@ -246,6 +246,8 @@ async def render_external_form(req: ExternalFormRequest, request: Request):
         # 메인 서버 절대 오리진 (예: http://192.168.10.92:8000)
         ui_origin = str(request.base_url).rstrip("/") + "/ui"
 
+        # 캐시 버스터 버전
+        asset_ver = "20250820"
         head_assets = "\n".join(
             [
                 f'<link rel="stylesheet" href="{ui_origin}/publish/plugins/jquery/jquery-ui-1.14.1.min.css">',
@@ -269,21 +271,21 @@ async def render_external_form(req: ExternalFormRequest, request: Request):
                 f'<script src="{ui_origin}/publish/plugins/dropzone/dropzone.min.js"></script>',
                 f'<script src="{ui_origin}/publish/plugins/jquery.inputmask.bundle.js"></script>',
                 f'<script src="{ui_origin}/publish/js/dropzone.js"></script>',
-                f'<script src="{ui_origin}/publish/js/style.js"></script>',
+                f'<script src="{ui_origin}/publish/js/style.js?v={asset_ver}"></script>',
                 f'<script>window.__FORM_SUBMIT_BASE__="{submit_base}";</script>',
                 f'<script src="{ui_origin}/js/external/common/slots.js"></script>',
                 f'<script src="{ui_origin}/js/external/common/approver.js"></script>',
-                f'<script src="{ui_origin}/js/external/common/ui_reinit.js"></script>',
-                f'<script src="{ui_origin}/js/external/common/submit.js?v=20250818"></script>',
-                f'<script src="{ui_origin}/js/external/adapters/annual_leave.js"></script>',
-                f'<script src="{ui_origin}/js/external/adapters/dinner_expense.js"></script>',
-                f'<script src="{ui_origin}/js/external/adapters/transportation_expense.js"></script>',
-                f'<script src="{ui_origin}/js/external/adapters/dispatch_businesstrip_report.js"></script>',
-                f'<script src="{ui_origin}/js/external/adapters/inventory_purchase_report.js"></script>',
-                f'<script src="{ui_origin}/js/external/adapters/purchase_approval_form.js"></script>',
-                f'<script src="{ui_origin}/js/external/adapters/personal_expense_report.js"></script>',
-                f'<script src="{ui_origin}/js/external/adapters/corporate_card_statement.js"></script>',
-                f'<script src="{ui_origin}/js/external/adapters/adapter_bootstrap.js"></script>',
+                f'<script src="{ui_origin}/js/external/common/ui_reinit.js?v={asset_ver}"></script>',
+                f'<script src="{ui_origin}/js/external/common/submit.js?v={asset_ver}"></script>',
+                f'<script src="{ui_origin}/js/external/adapters/annual_leave.js?v={asset_ver}"></script>',
+                f'<script src="{ui_origin}/js/external/adapters/dinner_expense.js?v={asset_ver}"></script>',
+                f'<script src="{ui_origin}/js/external/adapters/transportation_expense.js?v={asset_ver}"></script>',
+                f'<script src="{ui_origin}/js/external/adapters/dispatch_businesstrip_report.js?v={asset_ver}"></script>',
+                f'<script src="{ui_origin}/js/external/adapters/inventory_purchase_report.js?v={asset_ver}"></script>',
+                f'<script src="{ui_origin}/js/external/adapters/purchase_approval_form.js?v={asset_ver}"></script>',
+                f'<script src="{ui_origin}/js/external/adapters/personal_expense_report.js?v={asset_ver}"></script>',
+                f'<script src="{ui_origin}/js/external/adapters/corporate_card_statement.js?v={asset_ver}"></script>',
+                f'<script src="{ui_origin}/js/external/adapters/adapter_bootstrap.js?v={asset_ver}"></script>',
                 '<script>document.addEventListener("DOMContentLoaded",function(){try{if(typeof inputActive==="function"){inputActive("body");}}catch(e){} try{ if(window.UIReinit){ window.UIReinit.schedule(); } }catch(e){} });</script>',
             ]
         )
