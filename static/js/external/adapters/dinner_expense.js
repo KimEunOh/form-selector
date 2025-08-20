@@ -42,6 +42,28 @@
     try{ console.log('[DinnerAdapter][DEBUG] ensureDinnerFields'); }catch(_){ }
     if(!slots) return;
     // 날짜/시간 필드는 퍼블리싱에서 id가 간단한 경우가 있어 보강
+    try{
+      // 날짜 입력 요소: 퍼블리싱 템플릿(overTimeDinnerForm.html)의 관례 대응
+      var dateInputs = [
+        document.querySelector('input[name="workDate"]'),
+        document.querySelector('#date'),
+        document.querySelector('input.datepicker')
+      ].filter(function(el){ return !!el; });
+      dateInputs.forEach(function(el){
+        try{ el.removeAttribute('readonly'); }catch(_){ }
+      });
+    }catch(_){ }
+    try{
+      var timeInputs = [
+        document.querySelector('input[name="overtimeTime"]'),
+        document.querySelector('#time'),
+        document.querySelector('input.timepicker')
+      ].filter(function(el){ return !!el; });
+      timeInputs.forEach(function(el){
+        try{ el.removeAttribute('readonly'); }catch(_){ }
+        try{ el.placeholder = el.placeholder || '예: 22:30'; }catch(_){ }
+      });
+    }catch(_){ }
     if(slots.work_date){
       setIfEmpty('input[name="workDate"]', slots.work_date);
       setIfEmpty('#date', slots.work_date);
@@ -57,6 +79,45 @@
     try{ if(window.UIReinit && window.UIReinit.schedule){ window.UIReinit.schedule(); } }catch(_){ }
   }
 
+  function initDinnerPickers(){
+    try{ console.log('[DinnerAdapter][DEBUG] initDinnerPickers'); }catch(_){ }
+    try{
+      var dateTargets = [
+        document.querySelector('#date'),
+        document.querySelector('input[name="workDate"]'),
+        document.querySelector('input.datepicker')
+      ].filter(function(el){ return !!el; });
+      dateTargets.forEach(function(el){ try{ el.removeAttribute('readonly'); }catch(_){ } });
+      if (typeof fn_setDatePicker === 'function'){
+        try{ fn_setDatePicker('#date', {}); }catch(_){ }
+        try{ fn_setDatePicker('input[name="workDate"]', {}); }catch(_){ }
+        try{ fn_setDatePicker('input.datepicker', {}); }catch(_){ }
+      } else if (window.jQuery && jQuery.fn && jQuery.fn.datetimepicker){
+        try{ jQuery('#date').datetimepicker({ timepicker:false, format:'Y.m.d' }); }catch(_){ }
+        try{ jQuery('input[name="workDate"]').datetimepicker({ timepicker:false, format:'Y.m.d' }); }catch(_){ }
+        try{ jQuery('input.datepicker').datetimepicker({ timepicker:false, format:'Y.m.d' }); }catch(_){ }
+      }
+    }catch(_){ }
+    try{
+      var timeTargets = [
+        document.querySelector('#time'),
+        document.querySelector('input[name="overtimeTime"]'),
+        document.querySelector('input.timepicker')
+      ].filter(function(el){ return !!el; });
+      timeTargets.forEach(function(el){ try{ el.removeAttribute('readonly'); }catch(_){ } });
+      if (typeof fn_setTimePicker === 'function'){
+        try{ fn_setTimePicker('#time', {}); }catch(_){ }
+        try{ fn_setTimePicker('input[name="overtimeTime"]', {}); }catch(_){ }
+        try{ fn_setTimePicker('input.timepicker', {}); }catch(_){ }
+      } else if (window.jQuery && jQuery.fn && jQuery.fn.datetimepicker){
+        try{ jQuery('#time').datetimepicker({ datepicker:false, format:'H:i' }); }catch(_){ }
+        try{ jQuery('input[name="overtimeTime"]').datetimepicker({ datepicker:false, format:'H:i' }); }catch(_){ }
+        try{ jQuery('input.timepicker').datetimepicker({ datepicker:false, format:'H:i' }); }catch(_){ }
+      }
+    }catch(_){ }
+    try{ if(window.UIReinit && window.UIReinit.schedule){ window.UIReinit.schedule(); } }catch(_){ }
+  }
+
   async function bootstrap(slots, approverInfo){
     try{ console.log('[DinnerAdapter][DEBUG] bootstrap start'); }catch(_){ }
     // 1) 슬롯 채우기
@@ -65,8 +126,9 @@
       setTimeout(function(){ window.ExternalSlots.fillSlots({ slots: slots||{}, aliasMap: aliasMap, normalizers: normalizers }); }, 200);
       setTimeout(function(){ window.ExternalSlots.fillSlots({ slots: slots||{}, aliasMap: aliasMap, normalizers: normalizers }); }, 800);
     }
-    // 필수 필드 보강 주입
+    // 필수 필드 보강 주입 + 피커 강제 초기화
     try{ ensureDinnerFields(slots||{}); }catch(_){ }
+    try{ initDinnerPickers(); setTimeout(initDinnerPickers, 200); setTimeout(initDinnerPickers, 800); }catch(_){ }
 
     // 2) 결재 라인 렌더링 및 필요 시 조회
     if(window.ApproverIntegration){
