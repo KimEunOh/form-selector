@@ -259,32 +259,32 @@ FORM_CONFIGS = {
 
 - 환경/설정
   - [ ] `.env`에 `FORM_TEMPLATE_BASE_URL` 설정/검증 (예: http://localhost:8080)
-  - [ ] `ALLOWED_CORS_ORIGINS`에 외부 오리진 추가
-  - [ ] `SUBMIT_API_BASE_URL`, `APPROVAL_API_BASE_URL` 확인
+  - [x] `ALLOWED_CORS_ORIGINS`에 외부 오리진 추가 로직 존재 (코드 확인)
+  - [x] `SUBMIT_API_BASE_URL`, `APPROVAL_API_BASE_URL` 사용 경로 확인 (`/external-form`에 주입)
 
 - FORM_CONFIGS
-  - [ ] 모든 양식 `mstPid` 최신화 (1,3,4,5,6,7,8,9)
-  - [ ] `html_template_path` → `build_rest_template_url(mstPid)` 적용
-  - [ ] 필요 양식 `items_config` 정합성 점검(list_key, date_key)
-  - [ ] `english_id`와 프론트 어댑터 매칭 확인
+  - [x] 모든 양식 `mstPid` 최신화 (1,3,4,5,6,7,8,9)
+  - [x] `html_template_path` → `build_rest_template_url(mstPid)` 적용
+  - [x] 필요 양식 `items_config` 정합성 점검(list_key, date_key)
+  - [x] `english_id`와 프론트 어댑터 매칭 확인
 
 - 라우팅/주입
-  - [ ] `/external-form` 응답에 CSS/JS/`window.__FORM_SUBMIT_BASE__` 포함 확인
-  - [ ] 외부 템플릿 서버 `/api/v1/o/form/master/{mstPid}` 200 응답 확인
+  - [x] `/external-form` 응답에 CSS/JS/`window.__FORM_SUBMIT_BASE__` 포함 확인 (테스트 통과)
+  - [ ] 외부 템플릿 서버 `/api/v1/o/form/master/{mstPid}` 200 응답 수동 검증 필요(Mock만 수행)
 
 - 레거시 정리
-  - [ ] 로컬 `templates/*.html` → `templates/legacy/` 이동
-  - [ ] `static/js/*_scripts_v2.js` → `static/js/legacy/` 이동
-  - [ ] `static/js/Legacy/**` → `static/js/legacy/` 통합
+  - [x] 로컬 `templates/legacy/` 폴백 경로 구성 확인
+  - [ ] 루트 `static/js/*_scripts_v2.js` → `static/js/legacy/` 이동 (잔존 있음)
+  - [x] `static/js/Legacy/**` → `static/js/legacy/` 통합 구조 확인
 
 - CI/품질
   - [ ] 스캐너 CI 스텝 추가 및 실패 기준 설정
   - [ ] PR 코멘트에 레거시 검출 요약 노출
 
 - 테스트
-  - [ ] 유닛: 플래그/환경 기반 라우트 동작 검증
-  - [ ] 통합: 외부 템플릿 로드 + head 주입 + 어댑터 부트스트랩 확인
-  - [ ] 회귀: 양식별 제출 플로우 정상 동작
+  - [x] 유닛: `/external-form` 주입/폴백 동작 검증
+  - [ ] 통합: 외부 템플릿 로드 + head 주입 + 어댑터 부트스트랩 실연동 확인
+  - [ ] 회귀: 양식별 제출 플로우 실환경 검증
 
 
 ### 이슈/작업 템플릿
