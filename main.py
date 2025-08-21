@@ -332,9 +332,6 @@ async def fetch_my_line_endpoint(request: form_schema.ApproverInfoRequest):
 
 
 # ================== 외부 양식 프록시 렌더링은 app/api/external_form.py로 이관 ==================
-class ExternalFormRequest(BaseModel):
-    # 유지: 타입 호환성 위해 최소 정의만 남김(실제 라우팅/렌더는 external_form 라우터 처리)
-    form_type: str
 
 
 def _inject_base_href(html: str, base_href: str) -> str:
@@ -585,9 +582,6 @@ def _build_fill_script(
         "__APPROVER_JSON__", approver_json
     )
 
-
-@app.post("/external-form-deprecated", response_class=HTMLResponse)
-async def render_external_form_deprecated(req: ExternalFormRequest):
     try:
         from form_selector.form_configs import FORM_CONFIGS
 
