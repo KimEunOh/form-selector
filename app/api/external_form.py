@@ -65,6 +65,10 @@ def _inject_base_href(html: str, base_href: str) -> str:
 def _build_fill_script(
     slots: Dict[str, Any], approver_info: Optional[Dict[str, Any]] = None
 ) -> str:
+    """전역 데이터만 주입하고, 실제 부트스트랩은 adapter_bootstrap.js에 위임한다.
+
+    과거에는 여기서 폼별 어댑터를 직접 호출/재시도했지만, 중복 및 재진입 리스크로 제거.
+    """
     slots_json = json.dumps(slots, ensure_ascii=False).replace(
         "</script>", "<\\/script>"
     )
@@ -74,60 +78,10 @@ def _build_fill_script(
     script = """
 <script>
 (function(){
-  window.__FORM_SLOTS__ = __SLOTS_JSON__;
-  window.__APPROVER_INFO__ = __APPROVER_JSON__;
-
-  function getEnglishFormType(){
-    try{
-      if(window.__FORM_SLOTS__ && window.__FORM_SLOTS__.form_type){ return String(window.__FORM_SLOTS__.form_type); }
-    }catch(e){}
-    try{
-      var path = (window.location.pathname||'').toLowerCase();
-      if(/master\/1\b/.test(path)) return 'annual_leave';
-      if(/master\/3\b/.test(path)) return 'dinner_expense';
-      if(/master\/4\b/.test(path)) return 'transportation_expense';
-      if(/master\/5\b/.test(path)) return 'dispatch_businesstrip_report';
-      if(/master\/6\b/.test(path)) return 'inventory_purchase_report';
-      if(/master\/7\b/.test(path)) return 'purchase_approval_form';
-      if(/master\/8\b/.test(path)) return 'personal_expense_report';
-      if(/master\/9\b/.test(path)) return 'corporate_card_statement';
-    }catch(e){}
-    return null;
-  }
-
-  function tryBootstrap(){
-    try{
-      if (window.UIReinit && window.UIReinit.schedule){ try{ window.UIReinit.schedule(); }catch(_e){} }
-      var ft = getEnglishFormType();
-      if (ft === 'annual_leave' && window.AnnualLeaveAdapter && typeof window.AnnualLeaveAdapter.bootstrap === 'function'){
-        window.AnnualLeaveAdapter.bootstrap(window.__FORM_SLOTS__ || {}, window.__APPROVER_INFO__ || {});
-        return true;
-      }
-      if (ft === 'dinner_expense' && window.DinnerExpenseAdapter && typeof window.DinnerExpenseAdapter.bootstrap === 'function'){
-        window.DinnerExpenseAdapter.bootstrap(window.__FORM_SLOTS__ || {}, window.__APPROVER_INFO__ || {});
-        return true;
-      }
-      if (ft === 'transportation_expense' && window.TransportationExpenseAdapter && typeof window.TransportationExpenseAdapter.bootstrap === 'function'){
-        window.TransportationExpenseAdapter.bootstrap(window.__FORM_SLOTS__ || {}, window.__APPROVER_INFO__ || {});
-        return true;
-      }
-      return false;
-    }catch(e){ return false; }
-  }
-
-  function startAttempts(){
-    var attempts = 0;
-    var timer = setInterval(function(){
-      attempts++;
-      if (tryBootstrap() || attempts > 20){ clearInterval(timer); }
-    }, 150);
-  }
-
-  if(document.readyState === 'loading'){
-    document.addEventListener('DOMContentLoaded', startAttempts);
-  } else {
-    startAttempts();
-  }
+  try { window.__FORM_SLOTS__ = __SLOTS_JSON__; } catch(_e){}
+  try { window.__APPROVER_INFO__ = __APPROVER_JSON__; } catch(_e){}
+  try { if (window.UIReinit && window.UIReinit.schedule) { window.UIReinit.schedule(); } } catch(_e){}
+  try { document.dispatchEvent(new CustomEvent('formSlotsReady', { detail: { slots: window.__FORM_SLOTS__, approver: window.__APPROVER_INFO__ } })); } catch(_e){}
 })();
 </script>
 """

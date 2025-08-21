@@ -91,6 +91,8 @@ FORM_CONFIGS = {
   - `window.__FORM_SUBMIT_BASE__` (제출 API 베이스)
   - 외부 어댑터 스크립트 로드(`static/js/external/adapters/*`)
 
+ 외부 양식 렌더링은 `app/api/external_form.py` 라우터만 사용.
+
 
 ### 권장 CORS 설정
 - 외부 템플릿 서버 오리진을 `.env` `ALLOWED_CORS_ORIGINS`에 추가하세요.
@@ -285,6 +287,9 @@ FORM_CONFIGS = {
   - [x] 유닛: `/external-form` 주입/폴백 동작 검증
   - [ ] 통합: 외부 템플릿 로드 + head 주입 + 어댑터 부트스트랩 실연동 확인
   - [ ] 회귀: 양식별 제출 플로우 실환경 검증
+
+### 레거시 자산 사용 중단 안내
+- `static/js/legacy/**` 및 `templates/legacy/**`는 더 이상 사용하지 않습니다. 단계적 제거 대상이며, 잔존 시 스캐너로 탐지 후 리포트만 수행합니다.
 
 
 ### 이슈/작업 템플릿
