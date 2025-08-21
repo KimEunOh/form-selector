@@ -27,22 +27,7 @@ class ExternalFormRequest(BaseModel):
     drafter_id: Optional[str] = None
 
 
-_PUB_FILENAME_BY_EN_ID = {
-    "annual_leave": "annualLeaveForm.html",
-    "dinner_expense": "overTimeDinnerForm.html",
-    "transportation_expense": "transPortFeeForm.html",
-    "dispatch_businesstrip_report": "dispatchForm.html",
-    "inventory_purchase_report": "purchaseEquipForm.html",
-    "purchase_approval_form": "purchaseRequestForm.html",
-    "personal_expense_report": "personalExpenseForm.html",
-    "corporate_card_statement": "corCreditCardForm.html",
-}
-
-MSTPID_TO_PUBLISHING_FILENAME = {
-    int(cfg.mstPid): _PUB_FILENAME_BY_EN_ID[cfg.english_id]
-    for cfg in FORM_CONFIGS.values()
-    if cfg.english_id in _PUB_FILENAME_BY_EN_ID
-}
+# 내부 퍼블리싱 폴백은 제거되었습니다. 외부 템플릿만 사용합니다.
 
 
 def _inject_base_href(html: str, base_href: str) -> str:
@@ -111,64 +96,20 @@ async def render_external_form(req: ExternalFormRequest, request: Request):
                 status_code=400, detail={"error": "NOT_EXTERNAL_TEMPLATE"}
             )
 
-        # 외부 템플릿 가져오기 (실패 시 로컬 퍼블리싱 템플릿으로 폴백)
+        # 외부 템플릿 가져오기 (실패 시 에러 반환; 로컬 폴백 제거)
         try:
             async with httpx.AsyncClient(timeout=20.0) as client:
                 resp = await client.get(template_url)
                 resp.raise_for_status()
                 html = resp.text
-        except httpx.RequestError:
-            try:
-                filename = MSTPID_TO_PUBLISHING_FILENAME.get(config.mstPid)
-                if not filename:
-                    raise HTTPException(
-                        status_code=502,
-                        detail={
-                            "error": "TEMPLATE_FETCH_FAILED",
-                            "message": f"External fetch failed and no local filename for mstPid {config.mstPid}",
-                        },
-                    )
-                base_dir_primary = os.path.abspath(
-                    os.path.join(
-                        os.path.dirname(__file__), "..", "..", "templates", "publishing"
-                    )
-                )
-                base_dir_legacy = os.path.abspath(
-                    os.path.join(
-                        os.path.dirname(__file__),
-                        "..",
-                        "..",
-                        "templates",
-                        "legacy",
-                        "publishing",
-                    )
-                )
-                base_dir = (
-                    base_dir_primary
-                    if os.path.isdir(base_dir_primary)
-                    else base_dir_legacy
-                )
-                target_path = os.path.abspath(os.path.join(base_dir, filename))
-                if not (os.path.exists(target_path) and os.path.isfile(target_path)):
-                    raise HTTPException(
-                        status_code=502,
-                        detail={
-                            "error": "TEMPLATE_FETCH_FAILED",
-                            "message": f"External fetch failed and local file not found: {filename}",
-                        },
-                    )
-                with open(target_path, "r", encoding="utf-8") as f:
-                    html = f.read()
-            except HTTPException:
-                raise
-            except Exception as _e:
-                raise HTTPException(
-                    status_code=502,
-                    detail={
-                        "error": "TEMPLATE_FETCH_FAILED",
-                        "message": f"External fetch failed and local fallback errored: {_e}",
-                    },
-                )
+        except httpx.RequestError as err:
+            raise HTTPException(
+                status_code=502,
+                detail={
+                    "error": "TEMPLATE_FETCH_FAILED",
+                    "message": str(err),
+                },
+            )
 
         parsed = urlparse(template_url)
         base_href = f"{parsed.scheme}://{parsed.netloc}/"
