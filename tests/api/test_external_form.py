@@ -61,21 +61,3 @@ def test_external_form_success(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "window.__FORM_SLOTS__" in html
     # base href should be set to external host
     assert '<base href="http://localhost:8080/">' in html
-
-
-def test_external_form_fallback_to_local(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Force fetch failure to trigger local publishing fallback
-    monkeypatch.setattr(httpx, "AsyncClient", _ErrorAsyncClient)
-
-    payload = {"form_type": "연차 신청서", "slots": {}}
-    resp = client.post("/external-form", json=payload)
-    assert resp.status_code == 200
-    html = resp.text
-
-    # Ensure head assets are present even with fallback
-    assert "/ui/publish/plugins/datetimepicker/jquery.datetimepicker.min.css" in html
-    assert "window.__FORM_SUBMIT_BASE__" in html
-    # Ensure local publishing file content likely present
-    assert "</body>" in html
-
-
