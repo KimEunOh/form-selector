@@ -586,8 +586,8 @@ def _build_fill_script(
     )
 
 
-@app.post("/external-form", response_class=HTMLResponse)
-async def render_external_form(req: ExternalFormRequest):
+@app.post("/external-form-deprecated", response_class=HTMLResponse)
+async def render_external_form_deprecated(req: ExternalFormRequest):
     try:
         from form_selector.form_configs import FORM_CONFIGS
 
