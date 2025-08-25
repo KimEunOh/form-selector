@@ -488,7 +488,7 @@ def get_approval_info(
                 #       final_drafter_department = api_data.get("drafterUserInfo", {}).get("departmentName", final_drafter_department)
                 # 현재 API 응답에는 기안자 정보가 없으므로, 요청받은 drafterId로 임시 정보 생성 또는 고정값 사용
                 # 이 부분은 실제 API 명세에 따라 정확히 구현해야 합니다.
-                if request.drafterId == "01180001":
+                if request.drafterId == "00000000":
                     final_drafter_name = "김기안 (API 요청자)"
                     final_drafter_department = "인사팀 (API 요청자)"
                 else:
