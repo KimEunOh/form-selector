@@ -176,13 +176,12 @@ class AnnualLeaveProcessor(BaseFormProcessor):
 
             data = resp.json()
             if isinstance(data, dict):
+                # 응답 예시 호환: { code, message, data: { totalCnt, remainderCnt } }
+                inner = data.get("data") if isinstance(data.get("data"), dict) else None
+                if inner and ("remainderCnt" in inner):
+                    return inner.get("remainderCnt")
                 if "remainderCnt" in data:
                     return data.get("remainderCnt")
-                if (
-                    isinstance(data.get("data"), dict)
-                    and "remainderCnt" in data["data"]
-                ):
-                    return data["data"].get("remainderCnt")
             logging.warning("Remainder API response did not include 'remainderCnt'")
         except Exception as e:
             logging.warning(f"Failed to fetch remainder count: {e}")
