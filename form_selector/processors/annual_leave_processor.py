@@ -6,11 +6,15 @@
 
 import logging
 import json
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 from datetime import datetime, timedelta
 import re
+from urllib.parse import urlparse
+
+import requests
 
 from .base_processor import BaseFormProcessor
+from ..core.config import get_settings
 from ..utils import (
     parse_duration_to_days,
     parse_relative_date_to_iso,
@@ -20,7 +24,7 @@ from ..utils import (
 class AnnualLeaveProcessor(BaseFormProcessor):
     """연차 신청서 전용 처리기"""
 
-    def __init__(self, form_config: Dict[str, Any] = None):
+    def __init__(self, form_config: Optional[Dict[str, Any]] = None):
         super().__init__(form_config)
         logging.info("AnnualLeaveProcessor initialized")
 
@@ -126,6 +130,64 @@ class AnnualLeaveProcessor(BaseFormProcessor):
 
         return slots
 
+    def _get_approval_api_base(self) -> Optional[str]:
+        """환경설정(APPROVAL_API_BASE_URL)을 기반으로 전자결재 API 베이스를 반환합니다."""
+        try:
+            settings = get_settings()
+            base = (
+                settings.APPROVAL_API_BASE_URL
+                if settings and getattr(settings, "APPROVAL_API_BASE_URL", None)
+                else None
+            )
+            if not base:
+                return None
+            return str(base).rstrip("/")
+        except Exception as e:
+            logging.warning(f"Failed to derive approval api base: {e}")
+            return None
+
+    def fetch_remainder_count(self, drafter_id: str) -> Optional[float]:
+        """전자결재 API(APPROVAL_API_BASE_URL)/remainder 에서 잔여 연차를 조회합니다."""
+        base_url = self._get_approval_api_base()
+        if not base_url:
+            logging.info("Approval API base URL not available; skip remainder fetch")
+            return None
+
+        url = f"{base_url}/remainder"
+        try:
+            logging.info(
+                "AnnualLeaveProcessor: Fetch remainderCnt url=%s drafterId=%s",
+                url,
+                drafter_id,
+            )
+        except Exception:
+            pass
+        try:
+            resp = requests.post(
+                url,
+                json={"key": "", "data": {"drafterId": str(drafter_id)}},
+                timeout=5,
+            )
+            if not resp.ok:
+                logging.warning(
+                    f"Remainder API non-200 response: {resp.status_code} {resp.text[:200]}"
+                )
+                return None
+
+            data = resp.json()
+            if isinstance(data, dict):
+                if "remainderCnt" in data:
+                    return data.get("remainderCnt")
+                if (
+                    isinstance(data.get("data"), dict)
+                    and "remainderCnt" in data["data"]
+                ):
+                    return data["data"].get("remainderCnt")
+            logging.warning("Remainder API response did not include 'remainderCnt'")
+        except Exception as e:
+            logging.warning(f"Failed to fetch remainder count: {e}")
+        return None
+
     def convert_to_api_payload(self, form_data: Dict[str, Any]) -> Dict[str, Any]:
         """연차 신청서 폼 데이터를 API Payload로 변환 (Legacy 형식과 동일)"""
         logging.info("AnnualLeaveProcessor: Converting form data to API payload")
@@ -134,18 +196,19 @@ class AnnualLeaveProcessor(BaseFormProcessor):
         drafter_id = (
             form_data.get("drafterId") or form_data.get("drafter_id") or "00009"
         )
-        # 최소 메타를 apdInfo에 포함(필요 시 확장)
-        apd_info_meta = {
-            "leaveType": form_data.get("leave_type", "annual"),
-            "leaveDays": form_data.get("leave_days", ""),
-        }
-        mst_pid = str(self.form_config.get("mstPid")) if isinstance(self.form_config, dict) and self.form_config.get("mstPid") is not None else "1"
+        # 잔여 연차를 외부 API에서 조회하여 apdInfo에 포함 (apdInfo는 dayList 계산 이후 최종 세팅)
+        remainder_cnt = self.fetch_remainder_count(drafter_id=drafter_id)
+        mst_pid = (
+            str(self.form_config.get("mstPid"))
+            if isinstance(self.form_config, dict)
+            and self.form_config.get("mstPid") is not None
+            else "1"
+        )
         payload = {
             "mstPid": mst_pid,
             "aprvNm": "연차 신청서",
             "drafterId": drafter_id,
             "docCn": form_data.get("reason", "개인 사유"),
-            "apdInfo": json.dumps(apd_info_meta, ensure_ascii=False),
             "lineList": [],
             "dayList": [],
             "amountList": [],
@@ -154,7 +217,8 @@ class AnnualLeaveProcessor(BaseFormProcessor):
         # dayList 구성 (연차 날짜 정보) - 날짜 범위 전체 생성
         start_date = form_data.get("start_date", "")
         end_date = form_data.get("end_date", "")
-        leave_type = form_data.get("leave_type", "annual")
+        leave_type = form_data.get("leave_type")
+        dv_type_from_form = form_data.get("dvType")
 
         # 휴가 종류를 API dvType으로 변환
         dv_type_map = {
@@ -164,6 +228,7 @@ class AnnualLeaveProcessor(BaseFormProcessor):
             "quarter_day_morning": "QUARTER_AM",
             "quarter_day_afternoon": "QUARTER_PM",
         }
+        dv_type = dv_type_from_form or dv_type_map.get(leave_type or "annual", "DAY")
 
         if start_date and end_date:
             try:
@@ -181,7 +246,7 @@ class AnnualLeaveProcessor(BaseFormProcessor):
                         payload["dayList"].append(
                             {
                                 "reqYmd": current_date.isoformat(),  # YYYY-MM-DD 형식
-                                "dvType": dv_type_map.get(leave_type, "DAY"),
+                                "dvType": dv_type,
                             }
                         )
                         current_date += timedelta(days=1)
@@ -202,14 +267,38 @@ class AnnualLeaveProcessor(BaseFormProcessor):
                 logging.error(f"[연차 신청서] dayList 생성 중 예외 발생: {e}")
         elif start_date:
             # end_date가 없고 start_date만 있는 경우 (당일 휴가)
-            payload["dayList"].append(
-                {"reqYmd": start_date, "dvType": dv_type_map.get(leave_type, "DAY")}
-            )
+            payload["dayList"].append({"reqYmd": start_date, "dvType": dv_type})
             logging.info(f"[연차 신청서] 당일 휴가 dayList 생성: {start_date}")
         else:
             logging.warning(
                 f"[연차 신청서] 시작일이 누락되어 dayList를 생성할 수 없습니다."
             )
+
+        # apdInfo 최종 구성: totalDay는 입력 값 우선, 없으면 dayList 기반 산출
+        total_day_value = form_data.get("totalDay") or form_data.get("leave_days")
+        if total_day_value in (None, ""):
+            try:
+                dv_to_day = {
+                    "DAY": 1.0,
+                    "HALF_AM": 0.5,
+                    "HALF_PM": 0.5,
+                    "QUARTER_AM": 0.25,
+                    "QUARTER_PM": 0.25,
+                }
+                computed = 0.0
+                for d in payload.get("dayList", []):
+                    dv = (d.get("dvType") or "DAY").upper()
+                    computed += dv_to_day.get(dv, 1.0)
+                total_day_value = computed if computed else ""
+            except Exception as e:
+                logging.warning(f"[연차 신청서] totalDay 계산 실패: {e}")
+                total_day_value = total_day_value or ""
+
+        apd_info_meta = {
+            "totalDay": total_day_value if total_day_value is not None else "",
+            "remainderCnt": remainder_cnt if remainder_cnt is not None else "",
+        }
+        payload["apdInfo"] = json.dumps(apd_info_meta, ensure_ascii=False)
 
         # 결재라인 정보 추가 (Legacy와 동일하게 aprvPslId 사용)
         if "approvers" in form_data and form_data["approvers"]:
