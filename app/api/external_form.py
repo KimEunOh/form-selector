@@ -14,6 +14,9 @@ from pydantic import BaseModel
 
 from form_selector.core.config import get_settings
 from form_selector.form_configs import FORM_CONFIGS
+from form_selector.processors.annual_leave_processor import (
+    AnnualLeaveProcessor,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -150,11 +153,14 @@ async def render_external_form(req: ExternalFormRequest, request: Request):
                 f'<link rel="stylesheet" href="{ui_origin}/publish/plugins/dropzone/dropzone.min.css">',
                 f'<link rel="stylesheet" href="{ui_origin}/publish/scss/style.min.css">',
                 f'<link rel="stylesheet" href="{ui_origin}/publish/scss/style.css">',
-                # nice-select CSS 주입 제거(기존 style.css 유지). 필요한 최소 보정만 적용
+                # nice-select/datepicker 가시성 보정: 오버플로우/레이어 순서
                 "<style>\n"
                 ".detail_area,.detail_area .box,.detail_area .box_body,.detail_area .row,.detail_area dl,.detail_area dd{overflow:visible!important;}\n"
+                ".contents,.form_area,.form,.row,.col,.term_form,.input{overflow:visible!important;}\n"
                 ".nice-select .current + .list{max-height:280px!important;overflow-y:auto!important;overflow-x:hidden;z-index:10001!important;}\n"
                 ".nice-select.open .list{display:block!important;}\n"
+                ".xdsoft_datetimepicker,.ui-datepicker{z-index:10010!important;}\n"
+                ".xdsoft_datetimepicker{position:absolute!important;}\n"
                 "</style>",
                 # 폰트 CDN(로컬 Pretendard 미존재 시 404 방지). 로컬 CSS 이후에 로드하여 CDN 선언이 우선되도록 함
                 '<link rel="preconnect" href="https://cdn.jsdelivr.net">',
@@ -209,6 +215,73 @@ async def render_external_form(req: ExternalFormRequest, request: Request):
             if req.drafter_id:
                 effective_slots["drafterId"] = req.drafter_id
                 effective_slots["drafter_id"] = req.drafter_id
+            # 잔여 연차(remainderCnt) 주입: APPROVAL_API_BASE_URL 기반 API에서 조회
+            try:
+                drafter_id = (
+                    effective_slots.get("drafterId")
+                    or effective_slots.get("drafter_id")
+                    or req.drafter_id
+                )
+                if drafter_id:
+                    # .env의 APPROVAL_API_BASE_URL을 재사용 (예: https://dev-api.ntoday.kr/api/v1/epaper)
+                    approval_base = (
+                        settings.APPROVAL_API_BASE_URL
+                        if settings and getattr(settings, "APPROVAL_API_BASE_URL", None)
+                        else os.getenv(
+                            "APPROVAL_API_BASE_URL",
+                            "https://dev-api.ntoday.kr/api/v1/epaper",
+                        )
+                    )
+                    try:
+                        # 트레일링 슬래시 제거
+                        approval_base = str(approval_base).rstrip("/")
+                    except Exception:
+                        pass
+                    remainder_url = f"{approval_base}/remainder"
+                    try:
+                        logger.info(
+                            "[external-form] Fetching remainderCnt: url=%s, drafterId=%s",
+                            remainder_url,
+                            drafter_id,
+                        )
+                    except Exception:
+                        pass
+                    async with httpx.AsyncClient(timeout=5.0) as client:
+                        r = await client.post(
+                            remainder_url,
+                            json={"key": "", "data": {"drafterId": str(drafter_id)}},
+                        )
+                        if r.status_code == 200:
+                            try:
+                                j = r.json()
+                                if isinstance(j, dict):
+                                    rc = j.get("remainderCnt")
+                                    if rc is None:
+                                        data = j.get("data")
+                                        if isinstance(data, dict):
+                                            rc = data.get("remainderCnt")
+                                    if rc is not None:
+                                        effective_slots["remainderCnt"] = rc
+                            except Exception:
+                                pass
+            except Exception:
+                # 조회 실패는 무시(폼 렌더에는 영향 없음)
+                pass
+        except Exception:
+            pass
+
+        # 3-a) 백엔드 계산 재사용: 연차 폼은 Processor 후처리를 통해 leave_days/end_date 보강
+        try:
+            if str(config.english_id) == "annual_leave":
+                try:
+                    proc = AnnualLeaveProcessor(form_config=config.dict())
+                    enriched = proc.postprocess_slots(dict(effective_slots))
+                    if isinstance(enriched, dict):
+                        # 기존 슬롯에 계산 결과 병합 (leave_days, end_date 등)
+                        for k, v in enriched.items():
+                            effective_slots[k] = v
+                except Exception:
+                    pass
         except Exception:
             pass
 

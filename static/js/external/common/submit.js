@@ -95,6 +95,35 @@
         data[key] = value;
       }
     });
+    // 날짜 필드 정규화: 화면 표시는 YYYY.MM.DD지만, 전송은 YYYY-MM-DD로 통일
+    try{
+      function looksLikeDateKey(k){
+        if(!k) return false;
+        var s = String(k).toLowerCase();
+        return /(date|ymd|startdate|enddate|searchstdt|searcheddt|fromdate|todate)$/.test(s);
+      }
+      function toHyphenYmd(v){
+        if(v == null || v === '') return v;
+        try{
+          var s = String(v).trim();
+          s = s.replace(/[\.\/]/g,'-');
+          var m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+          if(!m) return v;
+          var y = m[1]; var mo = ('0'+m[2]).slice(-2); var d = ('0'+m[3]).slice(-2);
+          return y + '-' + mo + '-' + d;
+        }catch(_){ return v; }
+      }
+      Object.keys(data).forEach(function(k){
+        if(looksLikeDateKey(k)){
+          var val = data[k];
+          if(Array.isArray(val)){
+            data[k] = val.map(toHyphenYmd);
+          }else{
+            data[k] = toHyphenYmd(val);
+          }
+        }
+      });
+    }catch(_){ }
     return data;
   }
 
