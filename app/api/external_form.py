@@ -269,11 +269,17 @@ async def render_external_form(req: ExternalFormRequest, request: Request):
                             try:
                                 j = r.json()
                                 if isinstance(j, dict):
-                                    rc = j.get("remainderCnt")
-                                    if rc is None:
-                                        data = j.get("data")
-                                        if isinstance(data, dict):
-                                            rc = data.get("remainderCnt")
+                                    # 응답 예시 호환: { code, message, data: { totalCnt, remainderCnt } }
+                                    data_obj = (
+                                        j.get("data")
+                                        if isinstance(j.get("data"), dict)
+                                        else None
+                                    )
+                                    rc = None
+                                    if data_obj and ("remainderCnt" in data_obj):
+                                        rc = data_obj.get("remainderCnt")
+                                    elif "remainderCnt" in j:
+                                        rc = j.get("remainderCnt")
                                     if rc is not None:
                                         effective_slots["remainderCnt"] = rc
                             except Exception:
