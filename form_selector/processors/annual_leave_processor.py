@@ -165,6 +165,7 @@ class AnnualLeaveProcessor(BaseFormProcessor):
         try:
             resp = requests.post(
                 url,
+                params={"drafterId": str(drafter_id)},
                 json={"key": "", "data": {"drafterId": str(drafter_id)}},
                 timeout=5,
             )

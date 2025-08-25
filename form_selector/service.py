@@ -10,7 +10,7 @@
 
 # LLM 호출 및 템플릿 반환 서비스 함수 정의 예정
 import logging  # 로깅 추가
-from typing import Tuple, Dict, Any, Optional
+from typing import Tuple, Dict, Any, Optional, cast
 import json  # json 모듈 추가
 from datetime import datetime, timedelta  # datetime 추가
 import httpx  # httpx 임포트
@@ -104,7 +104,8 @@ def fill_slots_in_template(
 
     # 1. 양식별 프로세서 생성
     form_config = FORM_CONFIGS.get(form_type)
-    processor = get_form_processor(form_type, form_config)
+    processor_config = form_config.dict() if form_config else None
+    processor = get_form_processor(form_type, processor_config)
 
     # 2. 슬롯 처리 (모든 변환 로직 포함)
     # time_context에 따라 prefer_past 플래그 설정
@@ -343,7 +344,7 @@ def classify_and_extract_slots_for_template(
         "purchase_approval",
     ]
     if form_type in camel_case_forms:
-        raw_slots = _convert_keys_to_camel(raw_slots)
+        raw_slots = cast(Dict[str, Any], _convert_keys_to_camel(raw_slots))
         logging.info(f"Converted snake_case to camelCase for {form_type}: {raw_slots}")
 
     # 4. 시간 맥락(Time Context) 결정
@@ -414,6 +415,14 @@ def classify_and_extract_slots_for_template(
         )
     # --- END 추가: 결재 정보 조회 로직 --- #
 
+    # mstPid 안전 접근 (타입 체커 우회)
+    cfg_for_return = FORM_CONFIGS.get(form_type)
+    safe_mst_pid = (
+        mst_pid
+        if "mst_pid" in locals() and mst_pid is not None
+        else getattr(cfg_for_return, "mstPid", None)
+    )
+
     return {
         "form_type": form_type,
         "keywords": keywords,
@@ -421,11 +430,7 @@ def classify_and_extract_slots_for_template(
         "html_template": final_html,  # 슬롯 값이 모두 채워진 HTML 문자열
         "original_input": user_input.input,  # 사용자의 원본 입력
         "approver_info": approver_info_data,  # 결재 정보 추가
-        "mstPid": (
-            mst_pid
-            if "mst_pid" in locals() and mst_pid is not None
-            else FORM_CONFIGS.get(form_type, {}).get("mstPid")
-        ),  # mstPid 추가
+        "mstPid": safe_mst_pid,  # mstPid 추가
         "drafterId": drafter_id,  # drafterId 추가 (실제로는 동적으로 할당)
     }
 
@@ -623,8 +628,19 @@ def convert_form_data_to_api_payload(form_type: str, form_data: dict) -> dict:
 
     # 외부 템플릿에서 camelCase로 넘어오는 데이터에 대비하여 snake_case로 정규화
     try:
-        form_data = convert_keys_to_snake(form_data)
-        logger.info(f"Normalized (snake_case) form_data: {form_data}")
+        if isinstance(form_data, dict):
+            _normalized = convert_keys_to_snake(form_data)
+            if isinstance(_normalized, dict):
+                form_data = _normalized
+                logger.info(f"Normalized (snake_case) form_data: {form_data}")
+            else:
+                logger.warning(
+                    "Normalization did not return dict; skipping normalization"
+                )
+        else:
+            logger.warning(
+                "Expected dict for form_data; got %s", type(form_data).__name__
+            )
     except Exception as e:
         logger.warning(f"Failed to normalize form_data to snake_case: {e}")
 
@@ -679,11 +695,12 @@ def convert_form_data_to_api_payload(form_type: str, form_data: dict) -> dict:
                 except Exception:
                     continue
         if cfg and getattr(cfg, "items_config", None):
-            list_key = cfg.items_config.get("list_key")
+            items_cfg = cfg.items_config or {}
+            list_key = items_cfg.get("list_key")
             if list_key:
                 _parse_json_array_field(form_data, list_key)
             # 날짜 기본값 처리: items_config.date_key가 있고 값이 비어있으면 오늘 날짜로 보정
-            date_key = cfg.items_config.get("date_key")
+            date_key = items_cfg.get("date_key")
             if date_key:
                 try:
                     val = form_data.get(date_key)
@@ -777,7 +794,10 @@ def convert_form_data_to_api_payload(form_type: str, form_data: dict) -> dict:
                         break
         except Exception:
             cfg_for_processor = None
-        processor = ProcessorFactory.create_processor(form_type, cfg_for_processor)
+        processor = ProcessorFactory.create_processor(
+            form_type,
+            (cfg_for_processor.dict() if cfg_for_processor else None),
+        )
         if processor and hasattr(processor, "convert_to_api_payload"):
             logger.info(
                 f"Using v2 processor for conversion: {processor.__class__.__name__}"
@@ -851,7 +871,6 @@ def _convert_annual_leave_to_payload(form_data: Dict[str, Any]) -> Dict[str, Any
     if start_date and end_date:
         try:
             from datetime import datetime, timedelta
-            import logging
 
             # 날짜 문자열을 datetime 객체로 변환
             start_dt = datetime.strptime(start_date, "%Y-%m-%d").date()
@@ -879,14 +898,10 @@ def _convert_annual_leave_to_payload(form_data: Dict[str, Any]) -> Dict[str, Any
                 )
 
         except ValueError as e:
-            import logging
-
             logging.error(
                 f"[연차 신청서] 날짜 파싱 오류: {e}, start_date={start_date}, end_date={end_date}"
             )
         except Exception as e:
-            import logging
-
             logging.error(f"[연차 신청서] dayList 생성 중 예외 발생: {e}")
     elif start_date:
         # end_date가 없고 start_date만 있는 경우 (당일 휴가)
@@ -895,8 +910,6 @@ def _convert_annual_leave_to_payload(form_data: Dict[str, Any]) -> Dict[str, Any
         )
         logging.info(f"[연차 신청서] 당일 휴가 dayList 생성: {start_date}")
     else:
-        import logging
-
         logging.warning(
             f"[연차 신청서] 시작일이 누락되어 dayList를 생성할 수 없습니다."
         )
@@ -1062,7 +1075,6 @@ def _convert_dispatch_report_to_payload(form_data: Dict[str, Any]) -> Dict[str, 
     if start_date and end_date:
         try:
             from datetime import datetime, timedelta
-            import logging
 
             # 날짜 문자열을 datetime 객체로 변환
             start_dt = datetime.strptime(start_date, "%Y-%m-%d").date()
@@ -1092,18 +1104,12 @@ def _convert_dispatch_report_to_payload(form_data: Dict[str, Any]) -> Dict[str, 
                 )
 
         except ValueError as e:
-            import logging
-
             logging.error(
                 f"[파견 및 출장 보고서] 날짜 파싱 오류: {e}, start_date={start_date}, end_date={end_date}"
             )
         except Exception as e:
-            import logging
-
             logging.error(f"[파견 및 출장 보고서] dayList 생성 중 예외 발생: {e}")
     else:
-        import logging
-
         logging.warning(
             f"[파견 및 출장 보고서] 시작일 또는 종료일 누락: start_date={start_date}, end_date={end_date}"
         )
@@ -1503,7 +1509,8 @@ def _convert_corporate_card_to_payload(form_data: Dict[str, Any]) -> Dict[str, A
         for usage in form_data["card_usage_items"]:
             # 분류 매핑
             usage_category = usage.get("usage_category", "")
-            dvNm = category_mapping.get(usage_category, "기타")
+            usage_category_str = str(usage_category or "")
+            dvNm = category_mapping.get(usage_category_str, "기타")
 
             # useRsn 조합 (가맹점명 + 비고)
             usage_description = usage.get("usage_description", "")
@@ -1552,7 +1559,8 @@ def _convert_corporate_card_to_payload(form_data: Dict[str, Any]) -> Dict[str, A
                     "education": "교육훈련비",
                     "other": "기타",
                 }
-                dvNm = category_mapping.get(usage_category, "기타")
+                usage_category_str = str(usage_category or "")
+                dvNm = category_mapping.get(usage_category_str, "기타")
 
                 # useRsn 조합 (가맹점명 + 비고)
                 useRsn_parts = [merchant_name]

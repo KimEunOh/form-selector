@@ -155,8 +155,28 @@ async def render_external_form(req: ExternalFormRequest, request: Request):
                 submit_base = base_origin
         except Exception:
             pass
-        # 메인 서버 절대 오리진 (예: http://192.168.10.92:8000)
-        ui_origin = str(request.base_url).rstrip("/") + "/ui"
+        # 메인 서버 절대 오리진 (프록시 환경 고려: X-Forwarded-Proto/Host 우선)
+        try:
+            forwarded_proto = request.headers.get("x-forwarded-proto")
+            forwarded_host = request.headers.get(
+                "x-forwarded-host"
+            ) or request.headers.get("host")
+            if forwarded_host:
+                # 다중 값 대비 첫 값 사용
+                scheme = (
+                    (
+                        forwarded_proto
+                        or str(getattr(request.url, "scheme", ""))
+                        or "http"
+                    )
+                    .split(",")[0]
+                    .strip()
+                )
+                ui_origin = f"{scheme}://{forwarded_host}/ui"
+            else:
+                ui_origin = str(request.base_url).rstrip("/") + "/ui"
+        except Exception:
+            ui_origin = str(request.base_url).rstrip("/") + "/ui"
 
         # 캐시 버스터 버전
         asset_ver = "20250820"
@@ -263,6 +283,7 @@ async def render_external_form(req: ExternalFormRequest, request: Request):
                     async with httpx.AsyncClient(timeout=5.0) as client:
                         r = await client.post(
                             remainder_url,
+                            params={"drafterId": str(drafter_id)},
                             json={"key": "", "data": {"drafterId": str(drafter_id)}},
                         )
                         if r.status_code == 200:
