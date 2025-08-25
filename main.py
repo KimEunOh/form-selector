@@ -55,7 +55,7 @@ if settings and getattr(settings, "allowed_origins_list", None):
 else:
     ALLOWED_CORS_ORIGINS = os.getenv(
         "ALLOWED_CORS_ORIGINS",
-        "http://localhost:8080,http://127.0.0.1:8080,http://localhost:8000,http://127.0.0.1:8000,192.168.10.92:8000,192.168.10.92:8080,null",
+        "https://dev-system.ntoday.kr, https://dev-eform.ntoday.kr, null",
     )
     _origins = [o.strip() for o in ALLOWED_CORS_ORIGINS.split(",") if o.strip()]
 app.add_middleware(
