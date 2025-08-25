@@ -169,6 +169,7 @@ class AnnualLeaveProcessor(BaseFormProcessor):
                 json={"key": "", "data": {"drafterId": str(drafter_id)}},
                 timeout=5,
             )
+            # 디버그 print 제거
             if not resp.ok:
                 logging.warning(
                     f"Remainder API non-200 response: {resp.status_code} {resp.text[:200]}"
@@ -179,10 +180,22 @@ class AnnualLeaveProcessor(BaseFormProcessor):
             if isinstance(data, dict):
                 # 응답 예시 호환: { code, message, data: { totalCnt, remainderCnt } }
                 inner = data.get("data") if isinstance(data.get("data"), dict) else None
+                rc = None
                 if inner and ("remainderCnt" in inner):
-                    return inner.get("remainderCnt")
-                if "remainderCnt" in data:
-                    return data.get("remainderCnt")
+                    rc = inner.get("remainderCnt")
+                elif "remainderCnt" in data:
+                    rc = data.get("remainderCnt")
+                try:
+                    logging.info(
+                        "[processor] remainder raw resp=%s extracted remainderCnt=%s",
+                        json.dumps(data, ensure_ascii=False)[:500],
+                        rc,
+                    )
+                except Exception:
+                    pass
+                # 디버그 print 제거
+                if rc is not None:
+                    return rc
             logging.warning("Remainder API response did not include 'remainderCnt'")
         except Exception as e:
             logging.warning(f"Failed to fetch remainder count: {e}")

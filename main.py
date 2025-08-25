@@ -26,6 +26,9 @@ from form_selector.service import (
 # .env 파일 로드 (OPENAI_API_KEY 등을 환경변수로 로드)
 load_dotenv()
 
+# 기본 로깅 레벨 설정
+logging.basicConfig(level=logging.INFO)
+
 # 중앙 설정 로드
 try:
     from form_selector.core.config import get_settings

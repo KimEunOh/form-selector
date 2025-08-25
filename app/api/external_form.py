@@ -272,6 +272,7 @@ async def render_external_form(req: ExternalFormRequest, request: Request):
                     except Exception:
                         pass
                     remainder_url = f"{approval_base}/remainder"
+                    headers = {"Content-Type": "application/json"}
                     try:
                         logger.info(
                             "[external-form] Fetching remainderCnt: url=%s, drafterId=%s",
@@ -283,8 +284,8 @@ async def render_external_form(req: ExternalFormRequest, request: Request):
                     async with httpx.AsyncClient(timeout=5.0) as client:
                         r = await client.post(
                             remainder_url,
-                            params={"drafterId": str(drafter_id)},
-                            json={"key": "", "data": {"drafterId": str(drafter_id)}},
+                            headers=headers,
+                            json={"drafterId": str(drafter_id)},
                         )
                         if r.status_code == 200:
                             try:
@@ -301,6 +302,7 @@ async def render_external_form(req: ExternalFormRequest, request: Request):
                                         rc = data_obj.get("remainderCnt")
                                     elif "remainderCnt" in j:
                                         rc = j.get("remainderCnt")
+                                    # 디버그 로그 제거
                                     if rc is not None:
                                         effective_slots["remainderCnt"] = rc
                             except Exception:
