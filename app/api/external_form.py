@@ -101,7 +101,21 @@ async def render_external_form(req: ExternalFormRequest, request: Request):
 
         # 외부 템플릿 가져오기 (실패 시 에러 반환; 로컬 폴백 제거)
         try:
-            async with httpx.AsyncClient(timeout=20.0) as client:
+            # 운영 환경에서 인증서 미설정 등으로 인한 SSL 오류 대응을 위한 임시 플래그
+            # ALLOW_INSECURE_TEMPLATE_FETCH=true 또는 HTTPX_VERIFY=false 인 경우 검증 비활성화
+            verify_ssl = True
+            try:
+                if (
+                    os.getenv("ALLOW_INSECURE_TEMPLATE_FETCH", "false").lower()
+                    == "true"
+                ):
+                    verify_ssl = False
+                if os.getenv("HTTPX_VERIFY", "").lower() == "false":
+                    verify_ssl = False
+            except Exception:
+                pass
+
+            async with httpx.AsyncClient(timeout=20.0, verify=verify_ssl) as client:
                 resp = await client.get(template_url)
                 resp.raise_for_status()
                 html = resp.text
