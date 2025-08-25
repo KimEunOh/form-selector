@@ -740,8 +740,14 @@
                             return;
                         } catch (e) {
                             console.error('[submitRequest] external-form render error:', e);
-                            // 폴백: 기존 방식으로 표시
-                            resultArea.innerHTML = data.html_template;
+                            // 폴백: 기존 방식으로 표시하되, 정적 경로를 /ui 기준으로 보정
+                            let fallbackHtml = data.html_template || '';
+                            try {
+                                // 흔한 케이스: /static/... → /ui/...
+                                fallbackHtml = fallbackHtml.replace(/\shref\s*=\s*["']\s*\/static\//gi, " href=\"/ui/");
+                                fallbackHtml = fallbackHtml.replace(/\ssrc\s*=\s*["']\s*\/static\//gi, " src=\"/ui/");
+                            } catch(_e) {}
+                            resultArea.innerHTML = fallbackHtml;
                         }
                     } else {
                         resultArea.innerHTML = data.html_template;
