@@ -2,25 +2,69 @@
 # fastapi, uvicorn, langchain, langchain_openai, pydantic
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from form_selector.schema import UserInput
-from form_selector.service import classify_and_extract_slots_for_template
+from form_selector.service import convert_form_data_to_api_payload, get_approval_info
 import os
 from dotenv import load_dotenv
 from fastapi.responses import HTMLResponse, RedirectResponse
 import logging
 import httpx
 import json
+from typing import Dict, Any, Optional
+from pydantic import BaseModel
+from urllib.parse import urlparse
 
 # schema와 service에서 추가된 모델/함수 임포트
 from form_selector import schema as form_schema  # schema 전체를 form_schema로 임포트
-from form_selector.service import get_approval_info  # 새로 추가한 서비스 함수
+from form_selector.service import (
+    get_approval_info,
+    convert_form_data_to_api_payload,
+)  # 새로 추가한 서비스 함수
 
 # .env 파일 로드 (OPENAI_API_KEY 등을 환경변수로 로드)
 load_dotenv()
 
+# 중앙 설정 로드
+try:
+    from form_selector.core.config import get_settings
+
+    settings = get_settings()
+except Exception:
+    settings = None  # 설정 모듈이 없더라도 기존 동작 유지
+
 # FastAPI 앱 생성
 app = FastAPI()
+
+# Include modular API router
+try:
+    from app.api.forms import router as forms_router
+
+    from app.api.external_form import router as external_form_router
+
+    app.include_router(forms_router)
+    app.include_router(external_form_router)
+except Exception:
+    # Keep backward compatibility if app package not available
+    pass
+
+# CORS 설정 (외부 템플릿 서버에서 메인 서버로 제출 가능하도록)
+if settings and getattr(settings, "allowed_origins_list", None):
+    _origins = settings.allowed_origins_list or ["*"]
+else:
+    ALLOWED_CORS_ORIGINS = os.getenv(
+        "ALLOWED_CORS_ORIGINS",
+        "http://localhost:8080,http://127.0.0.1:8080,http://localhost:8000,http://127.0.0.1:8000,192.168.10.92:8000,192.168.10.92:8080,null",
+    )
+    _origins = [o.strip() for o in ALLOWED_CORS_ORIGINS.split(",") if o.strip()]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_origins or ["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # 정적 파일 마운트 (static 폴더를 /ui 경로로 접근 가능하게 함)
 # HTML, CSS, JS 파일들을 static 폴더에 위치시킵니다.
@@ -33,14 +77,34 @@ app.mount(
 )
 
 
+# favicon 핸들러: 에셋 미제공 시 204로 응답하여 404 콘솔 소음을 줄임
+@app.get("/favicon.ico")
+async def favicon_handler():
+    return HTMLResponse(status_code=204, content="")
+
+
+# 폰트 404 소음 저감: Pretendard 폰트 경로를 CDN으로 리다이렉트(선택)
+@app.get("/ui/publish/font/Pretendard/{filename}")
+async def pretendard_redirect(filename: str):
+    # CDN 경로는 파일명이 'Pretendard-*.woff2|woff' 기준
+    cdn = f"https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard/{filename}"
+    return RedirectResponse(url=cdn, status_code=302)
+
+
+# 내부 퍼블리싱 경로 및 매핑은 사용 중단됨(외부 템플릿만 사용).
+
+
 @app.get("/")
 async def read_root():
-    return RedirectResponse(url="/ui/sso_welcome.html")
+    return RedirectResponse(url="/ui/login.html")
 
 
 @app.post("/form-selector")
 async def form_selector_endpoint(user_input: UserInput):
     try:
+        # 지연 임포트: 테스트 수집 및 pydantic v2 호환성 문제 회피
+        from form_selector.service import classify_and_extract_slots_for_template  # type: ignore
+
         result = classify_and_extract_slots_for_template(user_input)
 
         if "error" in result:
@@ -115,12 +179,13 @@ async def fetch_my_line_endpoint(request: form_schema.ApproverInfoRequest):
         f"외부 myLine API 직접 호출 요청: mstPid={request.mstPid}, drafterId={request.drafterId}"
     )
 
-    api_base_url = os.getenv(
-        "APPROVAL_API_BASE_URL",
-        "https://dev-api.ntoday.kr/api/v1/epaper",  # 기본 URL은 예시
+    api_base_url = (
+        settings.APPROVAL_API_BASE_URL
+        if settings and getattr(settings, "APPROVAL_API_BASE_URL", None)
+        else os.getenv(
+            "APPROVAL_API_BASE_URL", "https://dev-api.ntoday.kr/api/v1/epaper"
+        )
     )
-    # 실제 myLine API의 엔드포인트 경로를 사용해야 합니다.
-    # 여기서는 사용자 입력에 따라 'myLine'으로 가정합니다.
     endpoint = "myLine"
     url = f"{api_base_url}/{endpoint}"
 
@@ -206,4 +271,10 @@ async def fetch_my_line_endpoint(request: form_schema.ApproverInfoRequest):
 # --- END 외부 myLine API 직접 호출 엔드포인트 --- #
 
 
+# --- 2단계 변환/제출 엔드포인트는 app/api/forms.py로 이관 --- #
+
+
 # FastAPI 엔트리포인트 및 라우터 정의 예정
+
+
+# ================== 외부 양식 프록시 렌더링은 app/api/external_form.py로 이관 ==================

@@ -1,0 +1,150 @@
+(function(){
+  // 휴리스틱 판별 및 초기화 유틸 (포커스/일괄 재초기화에서 공통 사용)
+  function looksLikeDateInput(el){
+    try{
+      if (!el || el.tagName !== 'INPUT') return false;
+      var nameId = ((el.name||'') + ' ' + (el.id||'')).toLowerCase();
+      var cls = (el.className||'').toLowerCase();
+      var ph = (el.getAttribute('placeholder')||'').toLowerCase();
+      if (el.type === 'date') return true;
+      if (/\b(date|ymd|workdate|useymd|startdate|enddate|fromdate|todate)\b/.test(nameId)) return true;
+      if (/\b(datepicker)\b/.test(cls)) return true;
+      if (/(yyyy|yy|yyyy\.|y\.|\d{4}[.-]\d{1,2}[.-]\d{1,2})/.test(ph)) return true;
+      return false;
+    }catch(_){ return false; }
+  }
+
+  function looksLikeTimeInput(el){
+    try{
+      if (!el || el.tagName !== 'INPUT') return false;
+      var nameId = ((el.name||'') + ' ' + (el.id||'')).toLowerCase();
+      var cls = (el.className||'').toLowerCase();
+      var ph = (el.getAttribute('placeholder')||'').toLowerCase();
+      if (el.type === 'time') return true;
+      if (/\b(time|overtime|overtimetime|starttime|endtime)\b/.test(nameId)) return true;
+      if (/\b(timepicker)\b/.test(cls)) return true;
+      if (/\b\d{1,2}:\d{2}\b/.test(ph) || ph.indexOf('hh')>=0 || ph.indexOf('mm')>=0) return true;
+      return false;
+    }catch(_){ return false; }
+  }
+
+  function initDatePickerOn(el){
+    try{
+      if (!el || el.dataset && el.dataset.pickerInitDate === '1') return;
+      try{ el.removeAttribute('readonly'); }catch(_){ }
+      if (typeof fn_setDatePicker === 'function'){
+        try{ fn_setDatePicker(el, {}); }catch(_){ }
+      } else if (window.jQuery && jQuery.fn && jQuery.fn.datetimepicker){
+        try{ jQuery(el).datetimepicker({ timepicker:false, format:'Y.m.d' }); }catch(_){ }
+      }
+      el.dataset.pickerInitDate = '1';
+    }catch(_){ }
+  }
+
+  function initTimePickerOn(el){
+    try{
+      if (!el || el.dataset && el.dataset.pickerInitTime === '1') return;
+      try{ el.removeAttribute('readonly'); }catch(_){ }
+      if (typeof fn_setTimePicker === 'function'){
+        try{ fn_setTimePicker(el, {}); }catch(_){ }
+      } else if (window.jQuery && jQuery.fn && jQuery.fn.datetimepicker){
+        try{ jQuery(el).datetimepicker({ datepicker:false, format:'H:i' }); }catch(_){ }
+      }
+      el.dataset.pickerInitTime = '1';
+    }catch(_){ }
+  }
+
+  function tryReinitDatepickers(){
+    try{
+      var inputs = document.querySelectorAll('input');
+      inputs.forEach(function(el){ if (looksLikeDateInput(el)) initDatePickerOn(el); });
+    }catch(e){}
+  }
+
+  function tryReinitTimepickers(){
+    try{
+      var inputs = document.querySelectorAll('input');
+      inputs.forEach(function(el){ if (looksLikeTimeInput(el)) initTimePickerOn(el); });
+    }catch(e){}
+  }
+
+  function tryReinitNiceSelect(){
+    try{
+      if (window.jQuery && jQuery.fn && jQuery.fn.niceSelect){ jQuery('select').niceSelect('update'); }
+    }catch(e){}
+  }
+
+  function tryReinitInputActive(){
+    try{ if (typeof inputActive === 'function'){ inputActive('body'); } }catch(e){}
+  }
+
+  // 공통 위임 핸들러: 퍼블리싱 인라인 스크립트(jQuery 의존)가 실패해도 동작 보장
+  function bindCommonDelegates(){
+    if (window._UIReinitDelegatesBound === true) return;
+    window._UIReinitDelegatesBound = true;
+    document.addEventListener('click', function(e){
+      var t = e && e.target; if(!t) return;
+      // li 토글: 교통비/기타 상세 내역 펼침 버튼
+      var el = t;
+      while(el && el !== document){
+        try{
+          if (el.matches && el.matches('.detail_area ul > li .btn_arr')){
+            var li = el.closest && el.closest('li');
+            if(li){ li.classList.toggle('active'); e.preventDefault(); }
+            return;
+          }
+          if (el.matches && el.matches('.approval_line .btn_arr')){
+            var al = el.closest && el.closest('.approval_line');
+            if(al){ al.classList.toggle('active'); e.preventDefault(); }
+            return;
+          }
+        }catch(_){ }
+        el = el.parentElement;
+      }
+    }, true);
+  }
+
+  // 휴리스틱: 포커스 시 날짜/시간 입력에 자동으로 picker 바인딩
+  function bindFocusBasedReinit(){
+    if (window._UIReinitFocusBound === true) return;
+    window._UIReinitFocusBound = true;
+
+    // 첫 포커스 시 바인딩. 이미 포커스된 경우도 약간 지연 후 체크
+    document.addEventListener('focusin', function(e){
+      var t = e && e.target; if (!t) return;
+      if (looksLikeDateInput(t)){
+        initDatePickerOn(t);
+      } else if (looksLikeTimeInput(t)){
+        initTimePickerOn(t);
+      }
+    }, true);
+
+    setTimeout(function(){
+      try{
+        var active = document.activeElement;
+        if (looksLikeDateInput(active)) initDatePickerOn(active);
+        if (looksLikeTimeInput(active)) initTimePickerOn(active);
+      }catch(_){ }
+    }, 50);
+  }
+
+  function run(){
+    tryReinitNiceSelect();
+    tryReinitInputActive();
+    tryReinitDatepickers();
+    tryReinitTimepickers();
+    bindFocusBasedReinit();
+    bindCommonDelegates();
+  }
+
+  function schedule(){
+    run();
+    setTimeout(run, 150);
+    setTimeout(run, 500);
+    setTimeout(run, 1200);
+    setTimeout(run, 2000);
+  }
+
+  window.UIReinit = { run: run, schedule: schedule };
+})();
+

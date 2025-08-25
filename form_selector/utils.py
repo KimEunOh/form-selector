@@ -2,11 +2,11 @@ from datetime import datetime, timedelta
 from dateutil.parser import parse, ParserError
 from dateutil.relativedelta import relativedelta, MO, TU, WE, TH, FR, SA, SU
 import re  # 정규표현식 모듈 임포트
-from typing import Optional, Dict, Any, Literal, Union
+from typing import Optional, Dict, Any, Literal, Union, List
 from pydantic import BaseModel, Field
 import json
+import logging
 
-from .llm import llm  # llm.py 에서 공유 LLM 객체 가져오기
 from langchain_core.messages import HumanMessage, AIMessage
 
 
@@ -48,17 +48,23 @@ def _call_llm_for_datetime_parsing(text: str, today_iso: str) -> Optional[str]:
 다음 지침을 **반드시** 따르십시오:
 
 1. **모든 날짜 계산은 반드시 기준일({today_iso})을 기준으로 해야 합니다.**
-2. 날짜 정보만 있는 경우 'date_only' 필드를 YYYY-MM-DD 형식으로 설정하고, 'date_time'은 null로 설정하세요.
-3. 날짜와 시간 정보가 모두 있는 경우 'date_time' 필드를 YYYY-MM-DDTHH:MM 형식으로 설정하고, 'date_only'는 null로 설정하세요.
-4. 추출된 날짜 정보가 없다면 두 필드 모두 null로 설정하세요.
-5. 항상 기준일({today_iso})을 기준으로 상대적인 날짜를 계산하세요(예: "내일"은 기준일 + 1일).
-6. 시간은 24시간 형식(00-23)으로 표시하세요.
+2. **연도가 명시되지 않은 월/일의 경우:**
+   - 해당 월이 기준일의 월보다 이후이거나 같으면: 기준일과 같은 연도
+   - 해당 월이 기준일의 월보다 이전이면: 기준일의 다음 연도
+   - 예: 기준일이 2025-07-02이고 입력이 "12월 23일"이면 → 2025-12-23 (12월 >= 7월이므로 올해)
+   - 예: 기준일이 2025-07-02이고 입력이 "3월 15일"이면 → 2026-03-15 (3월 < 7월이므로 내년)
+3. 날짜 정보만 있는 경우 'date_only' 필드를 YYYY-MM-DD 형식으로 설정하고, 'date_time'은 null로 설정하세요.
+4. 날짜와 시간 정보가 모두 있는 경우 'date_time' 필드를 YYYY-MM-DDTHH:MM 형식으로 설정하고, 'date_only'는 null로 설정하세요.
+5. 추출된 날짜 정보가 없다면 두 필드 모두 null로 설정하세요.
+6. 항상 기준일({today_iso})을 기준으로 상대적인 날짜를 계산하세요(예: "내일"은 기준일 + 1일).
+7. 시간은 24시간 형식(00-23)으로 표시하세요.
 
 예시:
 1. 입력: "내일 회의가 있어요" → date_only: [기준일 다음 날], date_time: null
 2. 입력: "다음 주 화요일 오후 3시 반" → date_only: null, date_time: [기준일 기준 다음 주 화요일]T15:30
 3. 입력: "2023년 12월 25일에 만나요" → date_only: 2023-12-25, date_time: null
 4. 입력: "이번 달 마지막 날 오전 9시" → date_only: null, date_time: [기준일 기준 이번 달 마지막 날]T09:00
+5. 기준일이 2025-07-02이고 입력이 "12월 23일"인 경우 → date_only: 2025-12-23
 """
 
     # 2. Function calling 정의
@@ -84,6 +90,9 @@ def _call_llm_for_datetime_parsing(text: str, today_iso: str) -> Optional[str]:
     ]
 
     try:
+        # 지연 로딩: 테스트 수집 시 불필요한 LLM 초기화를 피하기 위해 함수 내부에서 임포트
+        from .llm import llm  # llm.py 에서 공유 LLM 객체 가져오기
+
         # 3. LLM 호출
         model_with_functions = llm.bind(functions=functions)
         response = model_with_functions.invoke(prompt)
@@ -253,11 +262,12 @@ def preprocess_date_str(date_str: str, today: datetime.date) -> str:
 
 
 def parse_relative_date_to_iso(
-    date_str: str, current_date_iso: Optional[str] = None
+    date_str: str, current_date_iso: Optional[str] = None, prefer_past: bool = False
 ) -> str:
     """다양한 상대적/절대적 날짜 표현을 YYYY-MM-DD 형식으로 변환합니다.
     변환 실패 시 원본 문자열을 반환합니다.
     `current_date_iso`가 제공되면 해당 날짜를 기준으로, 아니면 실제 현재 날짜를 기준으로 합니다.
+    `prefer_past`가 True이면, 연도 없는 날짜를 과거로 우선 해석합니다.
     """
     if not isinstance(date_str, str):
         return date_str
@@ -282,6 +292,22 @@ def parse_relative_date_to_iso(
     if processed_str in ["그저께", "그끄제"]:
         return (today - timedelta(days=2)).isoformat()
 
+    # 1-b. 구분자(.) 또는 (/) 기반 절대 날짜(Y-m-d, Y.m.d, Y/m/d) 직접 정규화
+    # 예: "2025.8.2" 또는 "2025/08/22" -> "2025-08-22"
+    try:
+        m = re.match(
+            r"^\s*(\d{4})[\./-](\d{1,2})[\./-](\d{1,2})\.?\s*$", original_date_str
+        )
+        if m:
+            y, mo, d = m.group(1), int(m.group(2)), int(m.group(3))
+            result = f"{y}-{mo:02d}-{d:02d}"
+            logging.debug(
+                f"Dot/slash date normalized: '{original_date_str}' -> '{result}'"
+            )
+            return result
+    except Exception:
+        pass
+
     # 2. "YYYY년 MM월 DD일", "MM월 DD일", "YYYY-MM-DD", "MM/DD/YYYY" 등 dateutil.parser로 시도
     try:
         # "MM월 DD일" 같은 경우 올해 날짜로 파싱되도록 default를 오늘 날짜로 설정
@@ -292,14 +318,49 @@ def parse_relative_date_to_iso(
             lambda m: f"{m.group(1)}-{m.group(2).zfill(2)}-{m.group(3).zfill(2)}",
             temp_str,
         )
-        # "MM월 DD일" (앞에 년도 없을 때) -> 올해 MM-DD
-        # 이미 YYYY-MM-DD로 바뀐 경우는 건드리지 않음.
+        # "MM월 DD일" (앞에 년도 없을 때) -> 스마트 년도 결정
         if not re.match(r"^\d{4}-", temp_str):
+
+            def smart_year_replace(m):
+                month = int(m.group(1))
+                day = int(m.group(2))
+
+                if prefer_past:
+                    # 과거 우선 로직 (비용 보고서 등)
+                    try:
+                        this_year_date = datetime(today.year, month, day).date()
+                        if this_year_date > today:
+                            year = (
+                                today.year - 1
+                            )  # 올해의 해당 날짜가 미래면, 작년으로 해석
+                        else:
+                            year = (
+                                today.year
+                            )  # 올해의 해당 날짜가 과거나 오늘이면, 올해로 해석
+                    except ValueError:
+                        year = today.year  # 2월 30일 같은 잘못된 날짜는 일단 올해로
+                else:
+                    # 미래 우선 로직 (기존, 휴가 신청 등)
+                    if month >= today.month:
+                        year = today.year
+                    else:
+                        year = today.year + 1
+
+                result = f"{year}-{month:02d}-{day:02d}"
+                logging.debug(
+                    f"Date parsing: '{m.group(0)}' -> '{result}' (today: {today}, prefer_past: {prefer_past})"
+                )
+                return result
+
             temp_str = re.sub(
                 r"(\d{1,2})월\s*(\d{1,2})일",
-                lambda m: f"{today.year}-{m.group(1).zfill(2)}-{m.group(2).zfill(2)}",
+                smart_year_replace,
                 temp_str,
             )
+
+        # 변환 후 로깅
+        if temp_str != original_date_str:
+            logging.debug(f"Date preprocessing: '{original_date_str}' -> '{temp_str}'")
 
         # "오늘 아침", "내일 오후 3시" 등 시간 정보 제거
         time_related_patterns = r"\s*(오전|오후|아침|저녁|밤|새벽|정오|자정|\d{1,2}시(\s*\d{1,2}분)?(\s*\d{1,2}초)?|\d{1,2}:\d{1,2}(:\d{1,2})?|T\d{2}:\d{2}(:\d{2})?)"
@@ -391,18 +452,53 @@ def parse_relative_date_to_iso(
         dt = today + timedelta(days=days_diff)
         return dt.isoformat()
 
-    # 5. 모든 규칙 기반 파싱 실패 시 LLM 호출
+    # 5. 추가 fallback: 정규식으로 "MM월 DD일" 패턴 직접 처리
+    month_day_direct_match = re.search(r"(\d{1,2})월\s*(\d{1,2})일", original_date_str)
+    if month_day_direct_match:
+        month = int(month_day_direct_match.group(1))
+        day = int(month_day_direct_match.group(2))
+
+        # 스마트 년도 결정
+        if month >= today.month:
+            year = today.year
+        else:
+            year = today.year + 1
+
+        try:
+            result_date = datetime(year, month, day).date()
+            result = result_date.isoformat()
+            logging.info(
+                f"Direct pattern match for '{original_date_str}' -> '{result}'"
+            )
+            return result
+        except ValueError as e:
+            logging.warning(
+                f"Invalid date from pattern match: {year}-{month:02d}-{day:02d}, error: {e}"
+            )
+
+    # 6. 모든 규칙 기반 파싱 실패 시 LLM 호출
     # _call_llm_for_datetime_parsing는 "YYYY-MM-DD" 또는 "YYYY-MM-DDTHH:MM"을 반환할 수 있음
     # 여기서는 날짜만 필요하므로, 시간 부분은 제거.
-    parsed_by_llm = _call_llm_for_datetime_parsing(original_date_str, today.isoformat())
-    if parsed_by_llm:
-        # LLM 결과에서 날짜 부분만 추출
-        match_llm_date = re.match(r"(\d{4}-\d{2}-\d{2})", parsed_by_llm)
-        if match_llm_date:
-            return match_llm_date.group(1)
+    try:
+        parsed_by_llm = _call_llm_for_datetime_parsing(
+            original_date_str, today.isoformat()
+        )
+        if parsed_by_llm:
+            # LLM 결과에서 날짜 부분만 추출
+            match_llm_date = re.match(r"(\d{4}-\d{2}-\d{2})", parsed_by_llm)
+            if match_llm_date:
+                logging.info(
+                    f"LLM parsing success for '{original_date_str}' -> '{match_llm_date.group(1)}'"
+                )
+                return match_llm_date.group(1)
+    except Exception as e:
+        logging.warning(f"LLM parsing failed for '{original_date_str}': {e}")
 
-        # 최후의 수단으로 원본 문자열 반환
-        return original_date_str
+    # 7. 최후의 수단으로 원본 문자열 반환
+    logging.warning(
+        f"All date parsing methods failed for '{original_date_str}', returning original"
+    )
+    return original_date_str
 
 
 def parse_datetime_description_to_iso_local(
@@ -473,6 +569,161 @@ def parse_datetime_description_to_iso_local(
             f"Error in parse_datetime_description_to_iso_local (rule-based): {datetime_str}, Error: {e}"
         )
         return None
+
+
+def parse_date_range_with_context(
+    start_date_str: str,
+    end_date_str: str,
+    current_date_iso: Optional[str] = None,
+    prefer_past: bool = False,
+) -> tuple[str, str]:
+    """날짜 범위를 컨텍스트를 유지하며 파싱합니다.
+
+    "12월 23일부터 25일까지" 같은 경우 start_date의 월 정보를 end_date에 적용합니다.
+
+    Args:
+        start_date_str: 시작 날짜 문자열 (예: "12월 23일부터")
+        end_date_str: 종료 날짜 문자열 (예: "25일까지")
+        current_date_iso: 기준 날짜 (YYYY-MM-DD 형식)
+
+    Returns:
+        tuple[str, str]: (파싱된 시작날짜, 파싱된 종료날짜)
+    """
+    if not isinstance(start_date_str, str) or not isinstance(end_date_str, str):
+        return start_date_str, end_date_str
+
+    # 기준 날짜 설정
+    if current_date_iso:
+        current_date = datetime.strptime(current_date_iso, "%Y-%m-%d").date()
+    else:
+        current_date = datetime.now().date()
+
+    # 1. start_date 먼저 파싱
+    parsed_start = parse_relative_date_to_iso(
+        start_date_str, current_date_iso, prefer_past=prefer_past
+    )
+
+    # 2. end_date에 월 정보가 없고, start_date에 월 정보가 있는 경우 컨텍스트 보강
+    if (
+        "월" in start_date_str or re.search(r"\d{4}-\d{2}", start_date_str)
+    ) and not (  # start_date에 월 정보 있음
+        "월" in end_date_str or re.search(r"\d{4}-\d{2}", end_date_str)
+    ):  # end_date에 월 정보 없음
+        # start_date에서 월 정보 추출
+        month_match = re.search(r"(\d{1,2})월", start_date_str)
+        year_match = re.search(r"(\d{4})", start_date_str)
+
+        if month_match:
+            month = int(month_match.group(1))
+            year = int(year_match.group(1)) if year_match else None
+
+            # 년도가 없는 경우 스마트 년도 결정 (parse_relative_date_to_iso와 동일한 로직)
+            if year is None:
+                if month < current_date.month:
+                    year = current_date.year + 1
+                else:
+                    year = current_date.year
+
+            # end_date에 월 정보 추가
+            enhanced_end_date = f"{year}년 {month}월 {end_date_str}"
+            parsed_end = parse_relative_date_to_iso(
+                enhanced_end_date, current_date_iso, prefer_past=prefer_past
+            )
+
+            print(
+                f"Enhanced end_date with context: '{end_date_str}' → '{enhanced_end_date}' → '{parsed_end}'"
+            )
+        else:
+            # 월 정보 추출 실패 시 일반 파싱
+            parsed_end = parse_relative_date_to_iso(
+                end_date_str, current_date_iso, prefer_past=prefer_past
+            )
+    else:
+        # 일반적인 개별 파싱
+        parsed_end = parse_relative_date_to_iso(
+            end_date_str, current_date_iso, prefer_past=prefer_past
+        )
+
+    return parsed_start, parsed_end
+
+
+def parse_duration_to_days(text: str) -> Optional[float]:
+    """문자열에서 기간을 추출하여 '일' 단위로 변환합니다.
+    'X월 Y일' 같은 날짜 표현을 기간으로 오인하지 않도록 주의합니다.
+
+    Args:
+        text: 기간을 나타내는 문자열 (예: "3일", "일주일", "2주간", "반나절")
+
+    Returns:
+        변환된 일수(float) 또는 변환 실패 시 None
+    """
+    if not isinstance(text, str):
+        return None
+
+    text = text.strip()
+    # 상대 날짜 키워드는 기간이 아니므로 조용히 패스
+    if text in [
+        "오늘",
+        "금일",
+        "내일",
+        "명일",
+        "어제",
+        "작일",
+        "모레",
+        "그저께",
+        "그끄제",
+    ]:
+        return None
+    value = None
+
+    # 1. 'X월 Y일' 형식의 날짜 패턴인지 먼저 확인. 날짜면 기간이 아님.
+    if re.search(r"\d{1,2}\s*월\s*\d{1,2}\s*일", text):
+        logging.info(f"'{text}' is considered a date, not a duration. Skipping.")
+        return None
+
+    # 2. 날짜가 아닐 경우, 기간 파싱 시도
+    # 숫자 기반 기간 (예: 3일, 2주, 1개월)
+    match = re.search(r"(\d+(\.\d+)?)\s*(시간|일|주|달|개월|년)", text)
+    if match:
+        num = float(match.group(1))
+        unit = match.group(3)
+
+        if unit == "시간":
+            value = num / 24  # 시간은 일로 변환
+        elif unit == "일":
+            value = num
+        elif unit == "주":
+            value = num * 7
+        elif unit in ["달", "개월"]:
+            value = num * 30  # 근사치
+        elif unit == "년":
+            value = num * 365  # 근사치
+    else:
+        # 텍스트 기반 기간 (예: 하루, 일주일, 반나절)
+        duration_map = {
+            "하루": 1,
+            "이틀": 2,
+            "사흘": 3,
+            "나흘": 4,
+            "닷새": 5,
+            "엿새": 6,
+            "일주일": 7,
+            "한달": 30,
+            "두달": 60,
+            "반나절": 0.5,
+            "반차": 0.5,
+        }
+        for key, days in duration_map.items():
+            if key in text:
+                value = float(days)
+                break
+
+    if value is not None:
+        logging.info(f"Parsed duration '{text}' to {value} days.")
+    else:
+        logging.warning(f"Failed to parse duration from '{text}'.")
+
+    return value
 
 
 if __name__ == "__main__":
@@ -568,3 +819,59 @@ if __name__ == "__main__":
         print(
             f"Input: '{desc_str}', Output: '{parse_datetime_description_to_iso_local(desc_str, test_current_date)}'"
         )
+
+
+# --- Key Case Conversion Utilities ---
+
+
+def _snake_to_camel(snake_str: str) -> str:
+    """Converts a snake_case string to camelCase."""
+    if not isinstance(snake_str, str) or not snake_str:
+        return ""
+    components = snake_str.split("_")
+    return components[0] + "".join(x.title() for x in components[1:])
+
+
+def convert_keys_to_camel(d: Union[Dict, List]) -> Union[Dict, List]:
+    """Recursively converts all keys in a dictionary or a list of dictionaries from snake_case to camelCase."""
+    if isinstance(d, list):
+        return [convert_keys_to_camel(i) for i in d]
+    if not isinstance(d, dict):
+        return d
+
+    new_dict = {}
+    for k, v in d.items():
+        new_key = _snake_to_camel(k)
+        new_dict[new_key] = convert_keys_to_camel(v)
+    return new_dict
+
+
+# --- New: camelCase -> snake_case utilities --- #
+
+
+def _camel_to_snake(camel_str: str) -> str:
+    """Converts a camelCase or PascalCase string to snake_case."""
+    if not isinstance(camel_str, str) or not camel_str:
+        return ""
+    s1 = re.sub(r"(.)([A-Z][a-z]+)", r"\1_\2", camel_str)
+    snake = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", s1).lower()
+    return snake
+
+
+def convert_keys_to_snake(d: Union[Dict, List]) -> Union[Dict, List]:
+    """Recursively converts all keys from camelCase/PascalCase to snake_case.
+
+    - If input is a list, converts each element
+    - If input is a dict, converts keys and recurses into values
+    - Non-dict/list inputs are returned as-is
+    """
+    if isinstance(d, list):
+        return [convert_keys_to_snake(i) for i in d]
+    if not isinstance(d, dict):
+        return d
+
+    new_dict: Dict[str, Any] = {}
+    for k, v in d.items():
+        new_key = _camel_to_snake(k) if isinstance(k, str) else k
+        new_dict[new_key] = convert_keys_to_snake(v)
+    return new_dict
