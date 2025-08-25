@@ -11,10 +11,10 @@ class Settings:
     def __init__(self) -> None:
         # Core endpoints and toggles
         self.FORM_TEMPLATE_BASE_URL: str = os.getenv(
-            "FORM_TEMPLATE_BASE_URL", "http://192.168.10.92:8080"
+            "FORM_TEMPLATE_BASE_URL", "https://dev-system.ntoday.kr"
         )
         self.SUBMIT_API_BASE_URL: str = os.getenv(
-            "SUBMIT_API_BASE_URL", "http://192.168.10.92:8000"
+            "SUBMIT_API_BASE_URL", "https://dev-eform.ntoday.kr"
         )
         self.APPROVAL_API_BASE_URL: str = os.getenv(
             "APPROVAL_API_BASE_URL", "https://dev-api.ntoday.kr/api/v1/epaper"
