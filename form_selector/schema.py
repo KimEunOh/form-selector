@@ -319,7 +319,8 @@ class ApproverDetail(BaseModel):
     aprvPsId: str = Field(description="결재자 ID")
     aprvPsNm: str = Field(description="결재자 이름")
     aprvDvTy: str = Field(description="결재 구분 (예: AGREEMENT, APPROVAL)")
-    ordr: int = Field(description="결재 순서")
+    aprvGrdNm: Optional[str] = Field(default=None, description="결재자 직급")
+    ordr: Optional[int] = Field(default=None, description="결재 순서 (선택)")
 
 
 class ApproverInfoData(BaseModel):

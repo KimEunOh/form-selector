@@ -509,7 +509,8 @@ def get_approval_info(
                                 aprvPsId=approver_item.get("aprvPsId", "N/A"),
                                 aprvPsNm=approver_item.get("aprvPsNm", "N/A"),
                                 aprvDvTy=approver_item.get("aprvDvTy", "N/A"),
-                                ordr=approver_item.get("ordr", 0),
+                                aprvGrdNm=(approver_item.get("aprvGrdNm")),
+                                ordr=approver_item.get("ordr"),
                             )
                         )
                 api_call_succeeded = True
@@ -569,18 +570,21 @@ def get_approval_info(
                     aprvPsId="01160001",
                     aprvPsNm="최순명 (더미)",
                     aprvDvTy="AGREEMENT",
+                    aprvGrdNm="책임",
                     ordr=1,
                 ),
                 schema.ApproverDetail(
                     aprvPsId="01230003",
                     aprvPsNm="최지열 (더미)",
                     aprvDvTy="AGREEMENT",
+                    aprvGrdNm="부장",
                     ordr=1,
                 ),
                 schema.ApproverDetail(
                     aprvPsId="00030005",
                     aprvPsNm="김철수 (더미)",
                     aprvDvTy="APPROVAL",
+                    aprvGrdNm="대표이사",
                     ordr=2,
                 ),
             ]
@@ -594,6 +598,7 @@ def get_approval_info(
                     aprvPsId="01230003",
                     aprvPsNm="최지열 (더미)",
                     aprvDvTy="APPROVAL",
+                    aprvGrdNm="부장",
                     ordr=1,
                 )
             ]

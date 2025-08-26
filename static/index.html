@@ -391,14 +391,16 @@
                 <div class="drafter-info" style="flex-basis: 48%;">
                     <h3>기안자 정보</h3>
                     <p><strong>이름:</strong> <span id="drafterName">-</span></p>
-                    <!-- <p><strong>부서:</strong> <span id="drafterDepartment">-</span></p> -->
+                    <p><strong>부서:</strong> <span id="drafterDepartment">-</span></p>
+                    <p><strong>직급:</strong> <span id="drafterGrade">-</span></p>
+                    <p><strong>직책:</strong> <span id="drafterPosition">-</span></p>
                 </div>
                 <div class="approver-list" style="flex-basis: 48%;">
                     <h3>결재 라인</h3>
                     <table id="approverTable" style="width: 100%; border-collapse: collapse;">
                         <thead>
                             <tr>
-                                <th style="border: 1px solid #ddd; padding: 8px; text-align: left;">순서</th>
+                                <th style="border: 1px solid #ddd; padding: 8px; text-align: left;">직급</th>
                                 <th style="border: 1px solid #ddd; padding: 8px; text-align: left;">결재자</th>
                                 <th style="border: 1px solid #ddd; padding: 8px; text-align: left;">사번</th>
                                 <th style="border: 1px solid #ddd; padding: 8px; text-align: left;">구분</th>
@@ -467,13 +469,21 @@
     window.addEventListener('DOMContentLoaded', function() {
         if (selectedDrafter) {
             const drafterNameElement = document.getElementById('drafterName');
-            // const drafterDepartmentElement = document.getElementById('drafterDepartment');
+            const drafterDepartmentElement = document.getElementById('drafterDepartment');
+            const drafterGradeElement = document.getElementById('drafterGrade');
+            const drafterPositionElement = document.getElementById('drafterPosition');
             if (drafterNameElement) {
                 drafterNameElement.textContent = `${selectedDrafter.name} (${selectedDrafter.id})`;
             }
-            // if (drafterDepartmentElement) {
-            //     drafterDepartmentElement.textContent = 'IT 개발팀 (가상)';
-            // }
+            if (drafterDepartmentElement) {
+                drafterDepartmentElement.textContent = selectedDrafter.deptNm || '-';
+            }
+            if (drafterGradeElement) {
+                drafterGradeElement.textContent = selectedDrafter.grdNm || '-';
+            }
+            if (drafterPositionElement) {
+                drafterPositionElement.textContent = selectedDrafter.pstNm || '-';
+            }
         }
     });
 
@@ -668,7 +678,7 @@
                         approverTableBody.innerHTML = '';
                         approverInfo.approvers.forEach(approver => {
                             const row = approverTableBody.insertRow();
-                            row.insertCell().textContent = approver.ordr;
+                            row.insertCell().textContent = (approver.aprvGrdNm || '');
                             row.insertCell().textContent = approver.aprvPsNm;
                             row.insertCell().textContent = approver.aprvPsId;
                             const mappedDv = dvMap[approver.aprvDvTy] || approver.aprvDvTy || '';

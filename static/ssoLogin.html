@@ -115,7 +115,9 @@
         <div class="user-info" id="userInfoSection" style="display: none;">
             <p><strong>이름:</strong> <span id="userName"></span></p>
             <p><strong>이메일:</strong> <span id="userEmail"></span></p>
-            <!-- <p><strong>부서:</strong> <span id="userDepartment"></span></p> -->
+            <p><strong>부서:</strong> <span id="userDepartment"></span></p>
+            <p><strong>직급:</strong> <span id="userGrade"></span></p>
+            <p><strong>직책:</strong> <span id="userPosition"></span></p>
             <p><strong>사번:</strong> <span id="empNo"></span></p>
         </div>
 
@@ -170,12 +172,15 @@
             statusMessage.textContent = '성공적으로 로그인되었습니다.';
             document.getElementById('userName').textContent = user.userNm || '';
             document.getElementById('userEmail').textContent = deriveEmail(user.userId) || '';
-            // document.getElementById('userDepartment').textContent = deriveDepartment(user.empno);
+            document.getElementById('userDepartment').textContent = user.deptNm || '';
+            document.getElementById('userGrade').textContent = user.grdNm || '';
+            document.getElementById('userPosition').textContent = user.pstNm || '';
             document.getElementById('empNo').textContent = user.empno || '';
             userInfoSection.style.display = 'block';
             buttonContainerSection.style.display = 'block';
             goToMainAppButton.style.display = 'inline-block';
             retryButton.style.display = 'none';
+            setTimeout(() => goToMainApp(), 600);
         }
 
         async function doLogin(){
@@ -208,7 +213,15 @@
 
                 if (data && data.code === '00' && data.data) {
                     const user = data.data;
-                    const selectedDrafter = { name: user.userNm, id: user.empno, userId: user.userId, internalId: user.id };
+                    const selectedDrafter = { 
+                        name: user.userNm, 
+                        id: user.empno, 
+                        userId: user.userId, 
+                        internalId: user.id,
+                        deptNm: user.deptNm || '',
+                        grdNm: user.grdNm || '',
+                        pstNm: user.pstNm || ''
+                    };
                     sessionStorage.setItem('selectedDrafter', JSON.stringify(selectedDrafter));
                     setSuccess(user);
                 } else {
