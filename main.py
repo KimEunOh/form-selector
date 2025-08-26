@@ -1,7 +1,7 @@
 # requirements.txt에 다음 패키지 포함 필요:
 # fastapi, uvicorn, langchain, langchain_openai, pydantic
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from form_selector.schema import UserInput
@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 import logging
 import httpx
 import json
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, Literal, cast
 from pydantic import BaseModel
 from urllib.parse import urlparse, unquote
 
@@ -22,6 +22,7 @@ from form_selector.service import (
     get_approval_info,
     convert_form_data_to_api_payload,
 )  # 새로 추가한 서비스 함수
+import form_selector.utils as fs_utils
 
 # .env 파일 로드 (OPENAI_API_KEY 등을 환경변수로 로드)
 load_dotenv()
@@ -133,6 +134,76 @@ async def sso_login_proxy(payload: _SSOLoginRequest):
             content_text = resp.text
             try:
                 data = resp.json()
+                # 성공 케이스이면 세션 쿠키 설정 (기존 쿠키 제거 후 재설정)
+                try:
+                    if (
+                        resp.status_code == 200
+                        and data
+                        and data.get("code") in ("00", 1)
+                        and data.get("data")
+                    ):
+                        user = data.get("data") or {}
+                        token = fs_utils.create_session_token(user)
+                        response_obj = JSONResponse(
+                            content=data, status_code=resp.status_code
+                        )
+                        try:
+                            s = settings
+                            cookie_name = (
+                                s.SESSION_COOKIE_NAME if s else "eform_session"
+                            )
+                            cookie_domain = s.SESSION_COOKIE_DOMAIN if s else ""
+                            # 1) 기존 호스트 전용 쿠키 제거
+                            response_obj.delete_cookie(cookie_name, path="/")
+                            # 2) 도메인 지정 쿠키 제거(있을 경우)
+                            if cookie_domain:
+                                response_obj.delete_cookie(
+                                    cookie_name, path="/", domain=cookie_domain
+                                )
+                            # 3) 새 쿠키 설정
+                            max_age = (
+                                max(60, int(getattr(s, "SESSION_TTL_SECONDS", 86400)))
+                                if s
+                                else 86400
+                            )
+                            secure = (
+                                bool(getattr(s, "SESSION_COOKIE_SECURE", False))
+                                if s
+                                else False
+                            )
+                            same_site = (
+                                getattr(s, "SESSION_COOKIE_SAMESITE", "Lax").lower()
+                                if s
+                                else "lax"
+                            )
+                            domain = cookie_domain or None
+                            # Narrow type for samesite to accepted Literal values
+                            samesite_opt = None
+                            try:
+                                _v = same_site if isinstance(same_site, str) else ""
+                                _v = _v.lower()
+                                if _v in ("lax", "strict", "none"):
+                                    samesite_opt = cast(
+                                        Literal["lax", "strict", "none"], _v
+                                    )
+                            except Exception:
+                                samesite_opt = None
+                            response_obj.set_cookie(
+                                key=cookie_name,
+                                value=token,
+                                max_age=max_age,
+                                path="/",
+                                httponly=True,
+                                secure=secure,
+                                samesite=samesite_opt,
+                                domain=domain,
+                            )
+                        except Exception:
+                            pass
+                        return response_obj
+                except Exception:
+                    # 쿠키 설정 실패 시에도 원문 전달
+                    pass
                 return JSONResponse(content=data, status_code=resp.status_code)
             except Exception:
                 # JSON 아님: 원문 전달
@@ -182,6 +253,43 @@ async def form_selector_endpoint(user_input: UserInput):
                 "message_to_user": "서버 내부 오류가 발생했습니다.",
             },
         )
+
+
+# --- Session helpers --- #
+
+
+def _extract_session_token_from_request(request: Request) -> Optional[str]:
+    try:
+        from form_selector.core.config import get_settings as _gs
+
+        cookie_name = _gs().SESSION_COOKIE_NAME
+        return request.cookies.get(cookie_name)
+    except Exception:
+        return None
+
+
+@app.get("/api/session")
+async def get_session(request: Request):
+    token = _extract_session_token_from_request(request)
+    if not token:
+        return JSONResponse(
+            status_code=401, content={"code": 0, "message": "NO_SESSION"}
+        )
+    ok, payload, err = fs_utils.verify_session_token(token)
+    if not ok or not payload:
+        status = 401 if err == "SESSION_EXPIRED" or err else 400
+        return JSONResponse(
+            status_code=status, content={"code": 0, "message": err or "INVALID"}
+        )
+    return {"code": 1, "message": "OK", "data": payload}
+
+
+@app.api_route("/api/logout", methods=["POST", "GET"])
+async def logout():
+    headers = fs_utils.build_session_cookie_clear_headers()
+    return JSONResponse(
+        status_code=200, content={"code": 1, "message": "LOGOUT"}, headers=headers
+    )
 
 
 # --- 결재자 정보 조회 엔드포인트 --- #

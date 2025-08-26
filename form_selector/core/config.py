@@ -2,7 +2,13 @@ from __future__ import annotations
 
 import os
 from functools import lru_cache
+from dotenv import load_dotenv
 from typing import List
+
+
+ENV_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".env"))
+# .env를 모듈 임포트 시 로드하여 import 순서 문제를 방지 (override=False: OS 변수 우선)
+load_dotenv(dotenv_path=ENV_PATH, override=False)
 
 
 class Settings:
@@ -45,6 +51,30 @@ class Settings:
             "ALLOWED_CORS_ORIGINS",
             "https://dev-system.ntoday.kr, https://dev-eform.ntoday.kr, null",
         )
+
+        # Session / Auth
+        self.SESSION_SECRET_KEY: str = os.getenv(
+            "SESSION_SECRET_KEY", "dev-insecure-secret-change-me"
+        )
+        try:
+            self.SESSION_TTL_SECONDS: int = int(
+                os.getenv("SESSION_TTL_SECONDS", "86400")
+            )  # default: 24h
+        except ValueError:
+            self.SESSION_TTL_SECONDS = 86400
+        self.SESSION_COOKIE_NAME: str = os.getenv(
+            "SESSION_COOKIE_NAME", "eform_session"
+        )
+        self.SESSION_COOKIE_SECURE: bool = (
+            os.getenv("SESSION_COOKIE_SECURE", "false").lower() == "true"
+        )
+        # Lax | Strict | None
+        _same_site = os.getenv("SESSION_COOKIE_SAMESITE", "Lax").strip()
+        self.SESSION_COOKIE_SAMESITE: str = (
+            _same_site if _same_site in ("Lax", "Strict", "None") else "Lax"
+        )
+        # Optional domain; empty means default host-only
+        self.SESSION_COOKIE_DOMAIN: str = os.getenv("SESSION_COOKIE_DOMAIN", "")
 
     @property
     def allowed_origins_list(self) -> List[str]:

@@ -1,13 +1,19 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, date
 from dateutil.parser import parse, ParserError
 from dateutil.relativedelta import relativedelta, MO, TU, WE, TH, FR, SA, SU
 import re  # 정규표현식 모듈 임포트
-from typing import Optional, Dict, Any, Literal, Union, List
+from typing import Optional, Dict, Any, Literal, Union, List, Tuple
 from pydantic import BaseModel, Field
 import json
 import logging
+import time
+import base64
+import hmac
+import hashlib
 
 from langchain_core.messages import HumanMessage, AIMessage
+
+from .core.config import get_settings
 
 
 # Function calling을 위한 함수 스키마 정의
@@ -101,9 +107,9 @@ def _call_llm_for_datetime_parsing(text: str, today_iso: str) -> Optional[str]:
         print(f"--- LLM Response for text: '{text}' ---")
         print(f"Response type: {type(response)}")
         if hasattr(response, "content"):
-            print(f"Content: {response.content}")
+            print(f"Content: {getattr(response, 'content', None)}")
         if hasattr(response, "tool_calls"):
-            print(f"Tool calls: {response.tool_calls}")
+            print(f"Tool calls: {getattr(response, 'tool_calls', None)}")
         if hasattr(response, "additional_kwargs"):
             print(f"Additional kwargs: {response.additional_kwargs}")
         print("-------------------------------------")
@@ -113,8 +119,9 @@ def _call_llm_for_datetime_parsing(text: str, today_iso: str) -> Optional[str]:
         date_time = None
 
         # 4.1 Tool Calls 형식으로 응답이 온 경우 (최신 LangChain)
-        if hasattr(response, "tool_calls") and response.tool_calls:
-            tool_call = response.tool_calls[0]
+        tool_calls = getattr(response, "tool_calls", None)
+        if tool_calls:
+            tool_call = tool_calls[0]
             if hasattr(tool_call, "args") and isinstance(tool_call.args, dict):
                 date_only = tool_call.args.get("date_only")
                 date_time = tool_call.args.get("date_time")
@@ -142,16 +149,18 @@ def _call_llm_for_datetime_parsing(text: str, today_iso: str) -> Optional[str]:
                     print(f"Error parsing function_call arguments: {e}")
 
         # 4.3 일반 텍스트 응답에서 패턴 추출 (fallback)
-        elif hasattr(response, "content") and response.content:
-            content = response.content
+        elif hasattr(response, "content") and getattr(response, "content", None):
+            content = str(getattr(response, "content", ""))
             # Extract date_time
-            dt_pattern = r'date_time[\'"]?\s*[:=]\s*[\'"]?([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2})'
+            dt_pattern = r"date_time[\'\"]?\s*[:=]\s*[\'\"]?([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2})"
             dt_match = re.search(dt_pattern, content)
             if dt_match:
                 date_time = dt_match.group(1)
 
             # Extract date_only
-            do_pattern = r'date_only[\'"]?\s*[:=]\s*[\'"]?([0-9]{4}-[0-9]{2}-[0-9]{2})'
+            do_pattern = (
+                r"date_only[\'\"]?\s*[:=]\s*[\'\"]?([0-9]{4}-[0-9]{2}-[0-9]{2})"
+            )
             do_match = re.search(do_pattern, content)
             if do_match:
                 date_only = do_match.group(1)
@@ -203,7 +212,7 @@ DAY_MAP = {
 }
 
 
-def preprocess_date_str(date_str: str, today: datetime.date) -> str:
+def preprocess_date_str(date_str: str, today: date) -> str:
     """특정 날짜 형식 전처리 및 시간 표현 제거"""
     processed_str = date_str
     # "YYYY년 MM월 DD일" / "YYYY년M월D일" -> "YYYY-MM-DD"
@@ -775,9 +784,8 @@ if __name__ == "__main__":
     print(
         f"\n--- Edge Cases for parse_relative_date_to_iso (기준일: {fixed_today_for_test}) ---"
     )
-    print(
-        f"Input: None, Output: '{parse_relative_date_to_iso(None, fixed_today_for_test)}'"
-    )
+    _demo_val = parse_relative_date_to_iso("None", fixed_today_for_test)
+    print(f"Input: 'None', Output: '{_demo_val}'")
     print(
         f"Input: Invalid string, Output: '{parse_relative_date_to_iso('이건 날짜가 아님', fixed_today_for_test)}'"  # LLM 호출
     )
@@ -875,3 +883,147 @@ def convert_keys_to_snake(d: Union[Dict, List]) -> Union[Dict, List]:
         new_key = _camel_to_snake(k) if isinstance(k, str) else k
         new_dict[new_key] = convert_keys_to_snake(v)
     return new_dict
+
+
+# ===================== Session / Auth Utilities ===================== #
+
+
+def _b64url_encode(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _b64url_decode(data: str) -> bytes:
+    padding = "=" * (-len(data) % 4)
+    return base64.urlsafe_b64decode(data + padding)
+
+
+def _jwt_sign(message: str, secret: str) -> str:
+    sig = hmac.new(
+        secret.encode("utf-8"), message.encode("utf-8"), hashlib.sha256
+    ).digest()
+    return _b64url_encode(sig)
+
+
+def _jwt_encode(payload: Dict[str, Any], secret: str) -> str:
+    header = {"alg": "HS256", "typ": "JWT"}
+    header_b64 = _b64url_encode(
+        json.dumps(header, separators=(",", ":")).encode("utf-8")
+    )
+    payload_b64 = _b64url_encode(
+        json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    )
+    signing_input = f"{header_b64}.{payload_b64}"
+    signature_b64 = _jwt_sign(signing_input, secret)
+    return f"{signing_input}.{signature_b64}"
+
+
+def _jwt_decode(token: str, secret: str) -> Dict[str, Any]:
+    parts = token.split(".")
+    if len(parts) != 3:
+        raise ValueError("INVALID_FORMAT")
+    header_b64, payload_b64, sig_b64 = parts
+    signing_input = f"{header_b64}.{payload_b64}"
+    expected_sig = _jwt_sign(signing_input, secret)
+    if not hmac.compare_digest(expected_sig, sig_b64):
+        raise ValueError("BAD_SIGNATURE")
+    payload_bytes = _b64url_decode(payload_b64)
+    try:
+        return json.loads(payload_bytes.decode("utf-8"))
+    except Exception as e:
+        raise ValueError(f"BAD_PAYLOAD: {e}")
+
+
+class SessionUser(BaseModel):
+    empno: str
+    userId: str
+    userNm: Optional[str] = None
+    deptNm: Optional[str] = None
+    grdNm: Optional[str] = None
+    pstNm: Optional[str] = None
+
+
+def _now_ts() -> int:
+    return int(time.time())
+
+
+def create_session_token(user: Dict[str, Any]) -> str:
+    """환경설정 기반(secret, ttl)으로 서명된 세션 토큰(JWT)을 생성합니다.
+
+    Payload 최소 필수: empno, userId. 추가 필드는 그대로 포함합니다.
+    exp(만료), iat(발급시각) 자동 설정.
+    """
+    settings = get_settings()
+    ttl = max(60, int(getattr(settings, "SESSION_TTL_SECONDS", 86400)))
+    now = _now_ts()
+    payload = {
+        "sub": str(user.get("empno") or user.get("id") or "unknown"),
+        "empno": user.get("empno"),
+        "userId": user.get("userId"),
+        "userNm": user.get("userNm"),
+        "deptNm": user.get("deptNm"),
+        "grdNm": user.get("grdNm"),
+        "pstNm": user.get("pstNm"),
+        "iat": now,
+        "exp": now + ttl,
+    }
+    token = _jwt_encode(payload, settings.SESSION_SECRET_KEY)
+    return token
+
+
+def verify_session_token(
+    token: str,
+) -> Tuple[bool, Optional[Dict[str, Any]], Optional[str]]:
+    """세션 토큰을 검증하고 유효하면 payload를 반환합니다.
+
+    Returns: (ok, payload, error)
+    """
+    settings = get_settings()
+    try:
+        payload = _jwt_decode(token, settings.SESSION_SECRET_KEY)
+        # 필수 클레임 확인
+        if "exp" not in payload or "iat" not in payload:
+            return False, None, "INVALID_TOKEN: MISSING_CLAIMS"
+        now = _now_ts()
+        if int(payload.get("exp", 0)) < now:
+            return False, None, "SESSION_EXPIRED"
+        return True, payload, None
+    except ValueError as e:
+        return False, None, f"INVALID_TOKEN: {e}"
+
+
+def build_session_cookie_headers(token: str) -> Dict[str, str]:
+    """환경설정 기반 쿠키 속성으로 Set-Cookie 헤더를 구성합니다."""
+    s = get_settings()
+    cookie_name = s.SESSION_COOKIE_NAME
+    secure = s.SESSION_COOKIE_SECURE
+    same_site = s.SESSION_COOKIE_SAMESITE
+    domain = s.SESSION_COOKIE_DOMAIN.strip()
+
+    parts = [f"{cookie_name}={token}", "Path=/", "HttpOnly"]
+    if secure:
+        parts.append("Secure")
+    # SameSite=None 일 때는 Secure 필수 (브라우저 정책)
+    if same_site in ("Lax", "Strict", "None"):
+        parts.append(f"SameSite={same_site}")
+    if domain:
+        parts.append(f"Domain={domain}")
+
+    # Max-Age로 TTL 전달
+    max_age = max(60, int(getattr(s, "SESSION_TTL_SECONDS", 86400)))
+    parts.append(f"Max-Age={max_age}")
+
+    return {"Set-Cookie": "; ".join(parts)}
+
+
+def build_session_cookie_clear_headers() -> Dict[str, str]:
+    s = get_settings()
+    cookie_name = s.SESSION_COOKIE_NAME
+    domain = s.SESSION_COOKIE_DOMAIN.strip()
+    parts = [f"{cookie_name}=; Path=/; HttpOnly; Max-Age=0"]
+    if s.SESSION_COOKIE_SECURE:
+        parts.append("Secure")
+    if s.SESSION_COOKIE_SAMESITE in ("Lax", "Strict", "None"):
+        parts.append(f"SameSite={s.SESSION_COOKIE_SAMESITE}")
+    if domain:
+        parts.append(f"Domain={domain}")
+    return {"Set-Cookie": "; ".join(parts)}
