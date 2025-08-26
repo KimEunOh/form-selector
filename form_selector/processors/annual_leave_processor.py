@@ -163,10 +163,11 @@ class AnnualLeaveProcessor(BaseFormProcessor):
         except Exception:
             pass
         try:
+            # 외부 폼 렌더러(app/api/external_form.py)와 동일하게 평면 JSON 바디 사용
+            # 서버가 params/query 또는 nested JSON을 요구하지 않도록 단일 경로로 통일
             resp = requests.post(
                 url,
-                params={"drafterId": str(drafter_id)},
-                json={"key": "", "data": {"drafterId": str(drafter_id)}},
+                json={"drafterId": str(drafter_id)},
                 timeout=5,
             )
             # 디버그 print 제거

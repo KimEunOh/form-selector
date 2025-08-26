@@ -56,7 +56,6 @@
         </form>
     </div>
 
-    <script src="/ui/js/drafter_list.js"></script>
     <script>
         document.getElementById('loginForm').addEventListener('submit', function(event) {
             event.preventDefault();
@@ -69,18 +68,9 @@
                 return;
             }
 
-            // DRAFTER_LIST에서 해당 사번을 가진 기안자 정보 찾기
-            const drafter = window.DRAFTER_LIST.find(d => d.id === drafterId);
-
-            if (drafter) {
-                // 기안자 정보를 sessionStorage에 저장
-                sessionStorage.setItem('selectedDrafter', JSON.stringify(drafter));
-                // 메인 페이지로 이동
-                window.location.href = '/ui/index.html';
-            } else {
-                errorMessageElement.textContent = '유효하지 않은 사번입니다. 다시 확인해주세요.';
-                errorMessageElement.style.display = 'block';
-            }
+            // 로컬 임시 로그인은 더 이상 지원하지 않습니다.
+            errorMessageElement.textContent = '이제 SSO 로그인만 지원합니다. /ui/ssoLogin.html 경로를 사용하세요.';
+            errorMessageElement.style.display = 'block';
         });
     </script>
 </body>

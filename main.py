@@ -8,13 +8,13 @@ from form_selector.schema import UserInput
 from form_selector.service import convert_form_data_to_api_payload, get_approval_info
 import os
 from dotenv import load_dotenv
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 import logging
 import httpx
 import json
 from typing import Dict, Any, Optional
 from pydantic import BaseModel
-from urllib.parse import urlparse
+from urllib.parse import urlparse, unquote
 
 # schema와 service에서 추가된 모델/함수 임포트
 from form_selector import schema as form_schema  # schema 전체를 form_schema로 임포트
@@ -99,7 +99,51 @@ async def pretendard_redirect(filename: str):
 
 @app.get("/")
 async def read_root():
-    return RedirectResponse(url="/ui/login.html")
+    return RedirectResponse(url="/ui/ssoLogin.html")
+
+
+# --- SSO 로그인 프록시 (동일 오리진) --- #
+class _SSOLoginRequest(BaseModel):
+    encryptKey: str
+
+
+@app.post("/api/sso/login")
+async def sso_login_proxy(payload: _SSOLoginRequest):
+    target_url = (
+        getattr(settings, "SSO_LOGIN_API_URL", None) if settings else None
+    ) or os.getenv("SSO_LOGIN_API_URL", "https://dev-gw.ntoday.kr/api/v1/sso/login")
+
+    try:
+        # 방어 로직: 공백을 '+'로 복원하고, URL unquote 적용
+        raw_key = payload.encryptKey or ""
+        normalized_key = raw_key.strip()
+        try:
+            if " " in normalized_key:
+                normalized_key = normalized_key.replace(" ", "+")
+            normalized_key = unquote(normalized_key)
+        except Exception:
+            pass
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post(
+                target_url,
+                json={"encryptKey": normalized_key},
+                headers={"Content-Type": "application/json"},
+            )
+            # 그대로 상태/본문 전달
+            content_text = resp.text
+            try:
+                data = resp.json()
+                return JSONResponse(content=data, status_code=resp.status_code)
+            except Exception:
+                # JSON 아님: 원문 전달
+                return JSONResponse(
+                    content={"message": content_text}, status_code=resp.status_code
+                )
+    except httpx.RequestError as e:
+        raise HTTPException(
+            status_code=502,
+            detail={"error": "SSO_PROXY_FAILED", "message": str(e)},
+        )
 
 
 @app.post("/form-selector")

@@ -188,7 +188,7 @@
         <div class="user-info" id="userInfoSection" style="display: none;">
             <p><strong>이름:</strong> <span id="userName"></span></p>
             <p><strong>이메일:</strong> <span id="userEmail"></span></p>
-            <p><strong>부서:</strong> <span id="userDepartment"></span></p>
+            <!-- <p><strong>부서:</strong> <span id="userDepartment"></span></p> -->
             <p><strong>Teams 사용자 ID:</strong> <span id="teamsUserId"></span></p>
         </div>
         
@@ -200,12 +200,8 @@
         <p class="info-text">이 페이지는 SSO 연동 상태를 보여주는 데모입니다.</p>
     </div>
 
-    <script src="/ui/js/drafter_list.js"></script>
     <script>
-        // DRAFTER_LIST를 외부 파일에서 로드합니다.
-
-        console.log("DRAFTER_LIST from window:", window.DRAFTER_LIST);
-        document.addEventListener('DOMContentLoaded', function() {
+        (function(){
             const mainTitle = document.getElementById('mainTitle');
             const statusMessage = document.getElementById('statusMessage');
             const loadingIndicator = document.getElementById('loadingIndicator');
@@ -216,75 +212,91 @@
             const retryButton = document.getElementById('retryButton');
             const goToMainAppButton = buttonContainerSection.querySelector('button:not(#retryButton)');
 
-            const urlParams = new URLSearchParams(window.location.search);
-            const authStatus = urlParams.get('auth_status');
-            const errMessage = urlParams.get('error_message');
-
-            // Hide all dynamic sections initially
-            loadingIndicator.style.display = 'none';
-            userInfoSection.style.display = 'none';
-            authFailedSection.style.display = 'none';
-            buttonContainerSection.style.display = 'block'; // Show button container by default, specific buttons will be managed
-            goToMainAppButton.style.display = 'none';
-            retryButton.style.display = 'none';
-
-            // 랜덤 기안자 선택 (drafter_list.js 활용)
-            let selectedDrafter = null;
-            if (window.DRAFTER_LIST && window.DRAFTER_LIST.length > 0) { 
-                const idx = Math.floor(Math.random() * window.DRAFTER_LIST.length);
-                selectedDrafter = window.DRAFTER_LIST[idx];
-                console.log("선택된 drafter:", selectedDrafter);
-            } else {
-                selectedDrafter = { name: "알수없음", id: "00000000" };
-                console.log("fallback drafter:", selectedDrafter);
-            }
-            // Store the selected drafter in sessionStorage to persist it across pages
-            sessionStorage.setItem('selectedDrafter', JSON.stringify(selectedDrafter));
-
-            if (authStatus === 'failed') {
+            function setError(msg){
                 mainTitle.textContent = '⚠ SSO 인증 실패';
                 mainTitle.classList.add('error-title');
-                statusMessage.textContent = 'Teams 연동 SSO 인증에 실패하였습니다.';
+                statusMessage.textContent = 'SSO 인증에 실패하였습니다.';
+                loadingIndicator.style.display = 'none';
                 authFailedSection.style.display = 'block';
-                errorMessageElement.textContent = errMessage ? decodeURIComponent(errMessage) : '알 수 없는 오류가 발생했습니다.';
+                errorMessageElement.textContent = msg || '알 수 없는 오류가 발생했습니다.';
+                buttonContainerSection.style.display = 'block';
                 retryButton.style.display = 'inline-block';
-            } else {
-                // Assume success or pending if no 'failed' status
-                mainTitle.textContent = 'SSO 인증'; // 중립적인 초기 제목
-                mainTitle.classList.remove('error-title');
-                statusMessage.textContent = 'Teams 연동 SSO 인증 중...'; // Initial message before loading simulation
-                loadingIndicator.style.display = 'block';
+                goToMainAppButton.style.display = 'none';
+            }
 
-                setTimeout(function() {
-                    loadingIndicator.style.display = 'none';
-                    console.log("setTimeout 내부 selectedDrafter:", selectedDrafter);
-                    // 동적으로 선택된 drafter 정보 표시
-                    if (selectedDrafter && selectedDrafter.name) {
-                        document.getElementById('userName').textContent = `${selectedDrafter.name} (${selectedDrafter.id})`;
-                        document.getElementById('userEmail').textContent = `${selectedDrafter.id}@example.com (가상)`;
-                        document.getElementById('userDepartment').textContent = 'IT 개발팀 (가상)';
-                        document.getElementById('teamsUserId').textContent = `S-${selectedDrafter.id}`;
+            function deriveEmail(userId){
+                if(!userId) return '';
+                return userId + '@ntoday.kr';
+            }
+
+            // function deriveDepartment(empno){
+            //     if(!empno) return '미지정';
+            //     const p = String(empno).slice(0,3);
+            //     if (p === '011') return 'IT 개발팀(추정)';
+            //     if (p === '012') return '경영지원팀(추정)';
+            //     return '미지정';
+            // }
+
+            function setSuccess(user){
+                loadingIndicator.style.display = 'none';
+                mainTitle.textContent = '🎉 SSO 인증 성공! 🎉';
+                statusMessage.textContent = '성공적으로 로그인되었습니다.';
+                document.getElementById('userName').textContent = user.userNm || '';
+                document.getElementById('userEmail').textContent = deriveEmail(user.userId) || '';
+                // document.getElementById('userDepartment').textContent = deriveDepartment(user.empno);
+                document.getElementById('teamsUserId').textContent = 'S-' + (user.empno || '');
+                userInfoSection.style.display = 'block';
+                buttonContainerSection.style.display = 'block';
+                goToMainAppButton.style.display = 'inline-block';
+                retryButton.style.display = 'none';
+            }
+
+            async function doLogin(){
+                const params = new URLSearchParams(window.location.search);
+                const encryptKey = params.get('key');
+                buttonContainerSection.style.display = 'block';
+                goToMainAppButton.style.display = 'none';
+                retryButton.style.display = 'none';
+
+                if(!encryptKey){
+                    setError('key 파라미터가 없습니다. 올바른 경로로 접근해주세요.');
+                    return;
+                }
+
+                loadingIndicator.style.display = 'block';
+                try {
+                    const resp = await fetch('/api/sso/login', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ encryptKey })
+                    });
+
+                    const text = await resp.text();
+                    let data;
+                    try { data = JSON.parse(text); } catch(_e){ throw new Error('응답 파싱 실패: ' + text); }
+
+                    if (!resp.ok) {
+                        throw new Error(data && (data.message || data.detail) ? (data.message || data.detail) : ('HTTP ' + resp.status));
                     }
 
-                    // Update titles and show content after successful loading/data retrieval
-                    mainTitle.textContent = '🎉 SSO 인증 성공! 🎉'; 
-                    statusMessage.textContent = 'Teams 연동 SSO를 통해 성공적으로 로그인되었습니다.';
-                    userInfoSection.style.display = 'block';
-                    goToMainAppButton.style.display = 'inline-block';
-                }, 1500); // Simulate 1.5 seconds loading time for success
+                    if (data && data.code === '00' && data.data) {
+                        const user = data.data;
+                        const selectedDrafter = { name: user.userNm, id: user.empno, userId: user.userId, internalId: user.id };
+                        sessionStorage.setItem('selectedDrafter', JSON.stringify(selectedDrafter));
+                        setSuccess(user);
+                    } else {
+                        throw new Error((data && data.message) ? data.message : '인증 실패');
+                    }
+                } catch (err) {
+                    setError(err && err.message ? err.message : String(err));
+                }
             }
-        });
 
-        function goToMainApp() {
-            window.location.href = "/ui/index.html"; 
-            // alert("메인 애플리케이션으로 이동합니다. (데모)"); // Alert can be removed for smoother flow
-        }
+            window.goToMainApp = function(){ window.location.href = '/ui/index.html'; };
+            window.retryAuth = function(){ window.location.href = window.location.pathname; };
 
-        function retryAuth() {
-            // For demo, redirect to the same page without error params, simulating a retry.
-            // In a real scenario, this might redirect to the SSO initiation URL.
-            window.location.href = window.location.pathname;
-        }
+            document.addEventListener('DOMContentLoaded', doLogin);
+        })();
     </script>
 </body>
 </html> 

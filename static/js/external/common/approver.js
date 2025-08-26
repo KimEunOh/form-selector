@@ -27,7 +27,17 @@
       }catch(e){}
 
       var drafterEl = qsAny(sel.drafterName);
-      if(drafterEl && approverInfo.drafterName){
+      // 세션/슬롯 기반 "이름 (사번)" 우선 표시
+      var displayName = null;
+      try{
+        var slots = (typeof window.__FORM_SLOTS__ !== 'undefined' && window.__FORM_SLOTS__) || {};
+        var nameFromSlots = slots.drafterName || slots.drafter_name;
+        var idFromSlots = slots.drafterId || slots.drafter_id;
+        if(!idFromSlots && typeof window.__DRAFTER_ID__ !== 'undefined' && window.__DRAFTER_ID__!=null){ idFromSlots = window.__DRAFTER_ID__; }
+        if(nameFromSlots && idFromSlots){ displayName = String(nameFromSlots) + ' (' + String(idFromSlots) + ')'; }
+      }catch(_e){}
+      if(!displayName && approverInfo && approverInfo.drafterName){ displayName = String(approverInfo.drafterName); }
+      if(drafterEl && displayName){
         // 버튼 보존하면서 이름만 갱신
         var btn = drafterEl.querySelector('.btn_arr');
         if(btn){
@@ -40,9 +50,9 @@
             textNode = document.createTextNode('');
             drafterEl.insertBefore(textNode, btn);
           }
-          textNode.nodeValue = String(approverInfo.drafterName) + ' ';
+          textNode.nodeValue = displayName + ' ';
         } else {
-          drafterEl.textContent = String(approverInfo.drafterName);
+          drafterEl.textContent = displayName;
         }
       }
 

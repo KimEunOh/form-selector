@@ -391,7 +391,7 @@
                 <div class="drafter-info" style="flex-basis: 48%;">
                     <h3>기안자 정보</h3>
                     <p><strong>이름:</strong> <span id="drafterName">-</span></p>
-                    <p><strong>부서:</strong> <span id="drafterDepartment">-</span></p>
+                    <!-- <p><strong>부서:</strong> <span id="drafterDepartment">-</span></p> -->
                 </div>
                 <div class="approver-list" style="flex-basis: 48%;">
                     <h3>결재 라인</h3>
@@ -400,7 +400,7 @@
                             <tr>
                                 <th style="border: 1px solid #ddd; padding: 8px; text-align: left;">순서</th>
                                 <th style="border: 1px solid #ddd; padding: 8px; text-align: left;">결재자</th>
-                                <th style="border: 1px solid #ddd; padding: 8px; text-align: left;">ID</th>
+                                <th style="border: 1px solid #ddd; padding: 8px; text-align: left;">사번</th>
                                 <th style="border: 1px solid #ddd; padding: 8px; text-align: left;">구분</th>
                             </tr>
                         </thead>
@@ -437,7 +437,6 @@
     <script src="/ui/js/base-form-processor.js"></script>
     <script src="/ui/js/dynamic-table-handler.js"></script>
     <script src="/ui/js/form-configs.js"></script>
-    <script src="/ui/js/drafter_list.js"></script>
     
     <script>
     // DRAFTER_LIST를 외부 파일에서 로드하고, sessionStorage를 활용하여 로그인 상태를 유지합니다.
@@ -452,12 +451,12 @@
                 selectedDrafter = JSON.parse(storedDrafterJSON);
                 console.log("Loaded drafter from sessionStorage:", selectedDrafter);
             } catch (e) {
-                console.error("Failed to parse drafter from sessionStorage, redirecting to login.", e);
-                window.location.href = '/ui/login.html';
+                console.error("Failed to parse drafter from sessionStorage, redirecting to SSO login.", e);
+                window.location.href = '/ui/ssoLogin.html';
             }
         } else {
-            console.log("No drafter in sessionStorage, redirecting to login.");
-            window.location.href = '/ui/login.html';
+            console.log("No drafter in sessionStorage, redirecting to SSO login.");
+            window.location.href = '/ui/ssoLogin.html';
         }
     }
     
@@ -468,13 +467,13 @@
     window.addEventListener('DOMContentLoaded', function() {
         if (selectedDrafter) {
             const drafterNameElement = document.getElementById('drafterName');
-            const drafterDepartmentElement = document.getElementById('drafterDepartment');
+            // const drafterDepartmentElement = document.getElementById('drafterDepartment');
             if (drafterNameElement) {
                 drafterNameElement.textContent = `${selectedDrafter.name} (${selectedDrafter.id})`;
             }
-            if (drafterDepartmentElement) {
-                drafterDepartmentElement.textContent = 'IT 개발팀 (가상)'; // Or get from drafter object if available
-            }
+            // if (drafterDepartmentElement) {
+            //     drafterDepartmentElement.textContent = 'IT 개발팀 (가상)';
+            // }
         }
     });
 
@@ -648,41 +647,40 @@
                 // --- 추가: 결재 정보 UI 초기화/업데이트 함수 ---
                 function updateApproverInfoUI(approverInfo) {
                     const drafterNameElement = document.getElementById('drafterName');
-                    const drafterDepartmentElement = document.getElementById('drafterDepartment');
+                    // const drafterDepartmentElement = document.getElementById('drafterDepartment');
                     const approverTableBody = document.getElementById('approverTableBody');
 
-                    if (!drafterNameElement || !drafterDepartmentElement || !approverTableBody) {
+                    if (!drafterNameElement || !approverTableBody) {
                         console.warn("[updateApproverInfoUI] Approver info UI elements not found.");
                         return;
                     }
 
-                    if (approverInfo && approverInfo.drafterName !== undefined) { // approverInfo 객체가 있고, drafterName이 있는 경우 (null일 수도 있음)
-                        drafterNameElement.textContent = approverInfo.drafterName || '-';
-                        drafterDepartmentElement.textContent = approverInfo.drafterDepartment || '-';
-                        
-                        if (approverInfo.approvers && approverInfo.approvers.length > 0) {
-                            approverTableBody.innerHTML = ''; // 기존 내용 초기화
-                            approverInfo.approvers.forEach(approver => {
-                                const row = approverTableBody.insertRow();
-                                row.insertCell().textContent = approver.ordr;
-                                row.insertCell().textContent = approver.aprvPsNm;
-                                row.insertCell().textContent = approver.aprvPsId;
-                                row.insertCell().textContent = approver.aprvDvTy;
-                                // 스타일링은 CSS 클래스나 인라인 스타일로 추가 가능
-                                Array.from(row.cells).forEach(cell => {
-                                    cell.style.border = '1px solid #ddd';
-                                    cell.style.padding = '8px';
-                                    cell.style.textAlign = 'left';
-                                });
+                    // 1) 기안자 이름은 세션 저장값을 최우선으로 유지
+                    const sessionDrafterText = (selectedDrafter && selectedDrafter.name && selectedDrafter.id)
+                        ? `${selectedDrafter.name} (${selectedDrafter.id})`
+                        : null;
+                    const fallbackDrafterText = (approverInfo && approverInfo.drafterName) ? approverInfo.drafterName : '-';
+                    drafterNameElement.textContent = sessionDrafterText || fallbackDrafterText;
+
+                    // 2) 결재 라인 렌더링 + 구분 매핑 (AGREEMENT→합의, APPROVAL→결재)
+                    if (approverInfo && Array.isArray(approverInfo.approvers) && approverInfo.approvers.length > 0) {
+                        const dvMap = { AGREEMENT: '합의', APPROVAL: '결재' };
+                        approverTableBody.innerHTML = '';
+                        approverInfo.approvers.forEach(approver => {
+                            const row = approverTableBody.insertRow();
+                            row.insertCell().textContent = approver.ordr;
+                            row.insertCell().textContent = approver.aprvPsNm;
+                            row.insertCell().textContent = approver.aprvPsId;
+                            const mappedDv = dvMap[approver.aprvDvTy] || approver.aprvDvTy || '';
+                            row.insertCell().textContent = mappedDv;
+                            Array.from(row.cells).forEach(cell => {
+                                cell.style.border = '1px solid #ddd';
+                                cell.style.padding = '8px';
+                                cell.style.textAlign = 'left';
                             });
-                        } else {
-                            approverTableBody.innerHTML = '<tr><td colspan="4" style="border: 1px solid #ddd; padding: 8px; text-align: center;">결재 라인 정보가 없습니다.</td></tr>';
-                        }
+                        });
                     } else {
-                        // approver_info가 없거나 비정상적인 경우 초기 상태로 돌리거나 메시지 표시
-                        drafterNameElement.textContent = '-';
-                        drafterDepartmentElement.textContent = '-';
-                        approverTableBody.innerHTML = '<tr><td colspan="4" style="border: 1px solid #ddd; padding: 8px; text-align: center;">결재 정보를 불러오지 못했습니다.</td></tr>';
+                        approverTableBody.innerHTML = '<tr><td colspan="4" style="border: 1px solid #ddd; padding: 8px; text-align: center;">결재 라인 정보가 없습니다.</td></tr>';
                     }
                 }
                 // --- END 추가: 결재 정보 UI 업데이트 함수 ---
@@ -708,7 +706,9 @@
                                 mstPid: data.mstPid,
                                 mst_pid: data.mstPid,
                                 drafterId: selectedDrafter ? selectedDrafter.id : undefined,
-                                drafter_id: selectedDrafter ? selectedDrafter.id : undefined
+                                drafter_id: selectedDrafter ? selectedDrafter.id : undefined,
+                                drafterName: selectedDrafter ? selectedDrafter.name : undefined,
+                                drafter_name: selectedDrafter ? selectedDrafter.name : undefined
                             });
                             // 동일 오리진 상대 경로 사용 (배포 환경 호환)
                             const res = await fetch('/external-form', {

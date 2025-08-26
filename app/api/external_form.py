@@ -328,17 +328,49 @@ async def render_external_form(req: ExternalFormRequest, request: Request):
         except Exception:
             pass
 
+        # 3-b) 기안자 표시 이름 오버라이드: 외부 폼에서도 "이름 (사번)" 형식으로 보이도록 보정
+        try:
+            client_name = str(
+                (
+                    effective_slots.get("drafterName")
+                    or effective_slots.get("drafter_name")
+                    or ""
+                )
+            ).strip()
+        except Exception:
+            client_name = ""
+        try:
+            sid = str(
+                (
+                    effective_slots.get("drafterId")
+                    or effective_slots.get("drafter_id")
+                    or req.drafter_id
+                    or ""
+                )
+            ).strip()
+        except Exception:
+            sid = ""
+        display_name = (
+            f"{client_name} ({sid})" if client_name and sid else (client_name or None)
+        )
+        final_approver_info = dict(req.approver_info or {})
+        if display_name:
+            try:
+                final_approver_info["drafterName"] = display_name
+            except Exception:
+                pass
+
         lower = html_augmented.lower()
         if "</body>" in lower:
             idx = lower.rfind("</body>")
             html_filled = (
                 html_augmented[:idx]
-                + _build_fill_script(effective_slots, req.approver_info)
+                + _build_fill_script(effective_slots, final_approver_info)
                 + html_augmented[idx:]
             )
         else:
             html_filled = html_augmented + _build_fill_script(
-                effective_slots, req.approver_info
+                effective_slots, final_approver_info
             )
 
         return HTMLResponse(content=html_filled)

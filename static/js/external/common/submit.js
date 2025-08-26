@@ -145,6 +145,13 @@
       if(!formData.drafterId && (globalDrafter || slotDrafter || qpDrafter || domDrafter)){
         formData.drafterId = String(globalDrafter || slotDrafter || qpDrafter || domDrafter);
       }
+      // remainderCnt 보강: 렌더 단계에서 조회된 값을 폼 데이터로 동봉(백엔드 재조회 실패 시 일관성 확보)
+      try{
+        if((formType === 'annual_leave') && (formData.remainderCnt == null || formData.remainderCnt === '')){
+          var r1 = (window.__FORM_SLOTS__ && (window.__FORM_SLOTS__.remainderCnt != null ? window.__FORM_SLOTS__.remainderCnt : window.__FORM_SLOTS__.remaindercnt));
+          if(r1 != null && r1 !== ''){ formData.remainderCnt = r1; }
+        }
+      }catch(_){ }
       // approvers 보강: 전역 결재 정보에서 가져오기
       if(!formData.approvers && window.__APPROVER_INFO__ && Array.isArray(window.__APPROVER_INFO__.approvers)){
         formData.approvers = window.__APPROVER_INFO__.approvers;
