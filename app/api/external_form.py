@@ -230,7 +230,7 @@ async def render_external_form(req: ExternalFormRequest, request: Request):
             ui_origin = str(request.base_url).rstrip("/") + "/ui"
 
         # 캐시 버스터 버전
-        asset_ver = "20250820"
+        asset_ver = "20250827"
         head_assets = "\n".join(
             [
                 f'<link rel="stylesheet" href="{ui_origin}/publish/plugins/jquery/jquery-ui-1.14.1.min.css">',

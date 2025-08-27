@@ -88,9 +88,13 @@
       var el = t;
       while(el && el !== document){
         try{
-          if (el.matches && el.matches('.detail_area ul > li .btn_arr')){
-            var li = el.closest && el.closest('li');
-            if(li){ li.classList.toggle('active'); e.preventDefault(); }
+          // 마크업 변형 대응: ul > li 구조가 아닐 수도 있으므로 .detail_area 내 어디든 허용
+          if (el.matches && el.matches('.detail_area .btn_arr')){
+            var li = (el.closest && (el.closest('li') || el.closest('.box')));
+            if(li){
+              li.classList.toggle('active');
+              e.preventDefault();
+            }
             return;
           }
           if (el.matches && el.matches('.approval_line .btn_arr')){
