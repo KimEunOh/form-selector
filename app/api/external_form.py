@@ -129,7 +129,21 @@ async def render_external_form(req: ExternalFormRequest, request: Request):
             )
 
         parsed = urlparse(template_url)
-        base_href = f"{parsed.scheme}://{parsed.netloc}/"
+        # 페이지(프록시) 기준 스킴 결정
+        try:
+            page_scheme = (
+                (
+                    request.headers.get("x-forwarded-proto")
+                    or str(getattr(request.url, "scheme", ""))
+                    or "http"
+                )
+                .split(",")[0]
+                .strip()
+            )
+        except Exception:
+            page_scheme = "http"
+        # 외부 템플릿 base href를 현재 페이지 스킴에 맞춰 승격하여 혼합 콘텐츠 예방
+        base_href = f"{page_scheme}://{parsed.netloc}/"
 
         # 1) 외부 호스트 기준 base href 유지 (원본 상대경로 보존)
         html_with_base = _inject_base_href(html, base_href)
@@ -155,38 +169,35 @@ async def render_external_form(req: ExternalFormRequest, request: Request):
                 submit_base = base_origin
         except Exception:
             pass
-        # 메인 서버 절대 오리진 (프록시 환경 고려: X-Forwarded-Proto/Host 우선)
+
+        # 현재 페이지가 HTTPS인 경우, 명시적으로 http 스킴이면 https로 승격 (혼합 콘텐츠 방지)
         try:
-            forwarded_proto = request.headers.get("x-forwarded-proto")
-            forwarded_host = request.headers.get(
-                "x-forwarded-host"
-            ) or request.headers.get("host")
-            if forwarded_host:
-                # 다중 값 대비 첫 값 사용
-                scheme = (
-                    (
-                        forwarded_proto
-                        or str(getattr(request.url, "scheme", ""))
-                        or "http"
-                    )
-                    .split(",")[0]
-                    .strip()
-                )
-                ui_origin = f"{scheme}://{forwarded_host}/ui"
-            else:
-                ui_origin = str(request.base_url).rstrip("/") + "/ui"
+            if (
+                str(page_scheme).lower() == "https"
+                and isinstance(submit_base, str)
+                and submit_base.startswith("http://")
+            ):
+                from urllib.parse import urlparse as _p
+
+                _u = _p(submit_base)
+                submit_base = f"https://{_u.netloc}{_u.path or ''}"
+                if _u.query:
+                    submit_base += f"?{_u.query}"
         except Exception:
-            ui_origin = str(request.base_url).rstrip("/") + "/ui"
+            pass
+        # 메인 서버 절대 오리진 (프록시 환경 고려: X-Forwarded-Proto/Host 우선)
+        # 동일 오리진 절대경로(/ui) 사용: 스킴/호스트 상속되어 혼합 콘텐츠 방지
+        ui_base_path = "/ui"
 
         # 캐시 버스터 버전
         asset_ver = "20250820"
         head_assets = "\n".join(
             [
-                f'<link rel="stylesheet" href="{ui_origin}/publish/plugins/jquery/jquery-ui-1.14.1.min.css">',
-                f'<link rel="stylesheet" href="{ui_origin}/publish/plugins/datetimepicker/jquery.datetimepicker.min.css">',
-                f'<link rel="stylesheet" href="{ui_origin}/publish/plugins/dropzone/dropzone.min.css">',
-                f'<link rel="stylesheet" href="{ui_origin}/publish/scss/style.min.css">',
-                f'<link rel="stylesheet" href="{ui_origin}/publish/scss/style.css">',
+                f'<link rel="stylesheet" href="{ui_base_path}/publish/plugins/jquery/jquery-ui-1.14.1.min.css">',
+                f'<link rel="stylesheet" href="{ui_base_path}/publish/plugins/datetimepicker/jquery.datetimepicker.min.css">',
+                f'<link rel="stylesheet" href="{ui_base_path}/publish/plugins/dropzone/dropzone.min.css">',
+                f'<link rel="stylesheet" href="{ui_base_path}/publish/scss/style.min.css">',
+                f'<link rel="stylesheet" href="{ui_base_path}/publish/scss/style.css">',
                 # nice-select/datepicker 가시성 보정: 오버플로우/레이어 순서
                 "<style>\n"
                 ".detail_area,.detail_area .box,.detail_area .box_body,.detail_area .row,.detail_area dl,.detail_area dd{overflow:visible!important;}\n"
@@ -199,28 +210,28 @@ async def render_external_form(req: ExternalFormRequest, request: Request):
                 # 폰트 CDN(로컬 Pretendard 미존재 시 404 방지). 로컬 CSS 이후에 로드하여 CDN 선언이 우선되도록 함
                 '<link rel="preconnect" href="https://cdn.jsdelivr.net">',
                 '<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/pretendard.min.css">',
-                f'<script src="{ui_origin}/publish/plugins/jquery/jquery-3.7.1.min.js"></script>',
-                f'<script src="{ui_origin}/publish/plugins/jquery/jquery-ui-1.14.1.min.js"></script>',
-                f'<script src="{ui_origin}/publish/plugins/jquery.nice-select.min.js"></script>',
-                f'<script src="{ui_origin}/publish/plugins/datetimepicker/jquery.datetimepicker.full.min.js"></script>',
-                f'<script src="{ui_origin}/publish/plugins/dropzone/dropzone.min.js"></script>',
-                f'<script src="{ui_origin}/publish/plugins/jquery.inputmask.bundle.js"></script>',
-                f'<script src="{ui_origin}/publish/js/dropzone.js"></script>',
-                f'<script src="{ui_origin}/publish/js/style.js?v={asset_ver}"></script>',
+                f'<script src="{ui_base_path}/publish/plugins/jquery/jquery-3.7.1.min.js"></script>',
+                f'<script src="{ui_base_path}/publish/plugins/jquery/jquery-ui-1.14.1.min.js"></script>',
+                f'<script src="{ui_base_path}/publish/plugins/jquery.nice-select.min.js"></script>',
+                f'<script src="{ui_base_path}/publish/plugins/datetimepicker/jquery.datetimepicker.full.min.js"></script>',
+                f'<script src="{ui_base_path}/publish/plugins/dropzone/dropzone.min.js"></script>',
+                f'<script src="{ui_base_path}/publish/plugins/jquery.inputmask.bundle.js"></script>',
+                f'<script src="{ui_base_path}/publish/js/dropzone.js"></script>',
+                f'<script src="{ui_base_path}/publish/js/style.js?v={asset_ver}"></script>',
                 f'<script>window.__FORM_SUBMIT_BASE__="{submit_base}";</script>',
-                f'<script src="{ui_origin}/js/external/common/slots.js"></script>',
-                f'<script src="{ui_origin}/js/external/common/approver.js"></script>',
-                f'<script src="{ui_origin}/js/external/common/ui_reinit.js?v={asset_ver}"></script>',
-                f'<script src="{ui_origin}/js/external/common/submit.js?v={asset_ver}"></script>',
-                f'<script src="{ui_origin}/js/external/adapters/annual_leave.js?v={asset_ver}"></script>',
-                f'<script src="{ui_origin}/js/external/adapters/dinner_expense.js?v={asset_ver}"></script>',
-                f'<script src="{ui_origin}/js/external/adapters/transportation_expense.js?v={asset_ver}"></script>',
-                f'<script src="{ui_origin}/js/external/adapters/dispatch_businesstrip_report.js?v={asset_ver}"></script>',
-                f'<script src="{ui_origin}/js/external/adapters/inventory_purchase_report.js?v={asset_ver}"></script>',
-                f'<script src="{ui_origin}/js/external/adapters/purchase_approval_form.js?v={asset_ver}"></script>',
-                f'<script src="{ui_origin}/js/external/adapters/personal_expense_report.js?v={asset_ver}"></script>',
-                f'<script src="{ui_origin}/js/external/adapters/corporate_card_statement.js?v={asset_ver}"></script>',
-                f'<script src="{ui_origin}/js/external/adapters/adapter_bootstrap.js?v={asset_ver}"></script>',
+                f'<script src="{ui_base_path}/js/external/common/slots.js"></script>',
+                f'<script src="{ui_base_path}/js/external/common/approver.js"></script>',
+                f'<script src="{ui_base_path}/js/external/common/ui_reinit.js?v={asset_ver}"></script>',
+                f'<script src="{ui_base_path}/js/external/common/submit.js?v={asset_ver}"></script>',
+                f'<script src="{ui_base_path}/js/external/adapters/annual_leave.js?v={asset_ver}"></script>',
+                f'<script src="{ui_base_path}/js/external/adapters/dinner_expense.js?v={asset_ver}"></script>',
+                f'<script src="{ui_base_path}/js/external/adapters/transportation_expense.js?v={asset_ver}"></script>',
+                f'<script src="{ui_base_path}/js/external/adapters/dispatch_businesstrip_report.js?v={asset_ver}"></script>',
+                f'<script src="{ui_base_path}/js/external/adapters/inventory_purchase_report.js?v={asset_ver}"></script>',
+                f'<script src="{ui_base_path}/js/external/adapters/purchase_approval_form.js?v={asset_ver}"></script>',
+                f'<script src="{ui_base_path}/js/external/adapters/personal_expense_report.js?v={asset_ver}"></script>',
+                f'<script src="{ui_base_path}/js/external/adapters/corporate_card_statement.js?v={asset_ver}"></script>',
+                f'<script src="{ui_base_path}/js/external/adapters/adapter_bootstrap.js?v={asset_ver}"></script>',
                 '<script>document.addEventListener("DOMContentLoaded",function(){try{if(typeof inputActive==="function"){inputActive("body");}}catch(e){} try{ if(window.UIReinit){ window.UIReinit.schedule(); } }catch(e){} });</script>',
             ]
         )
@@ -373,7 +384,11 @@ async def render_external_form(req: ExternalFormRequest, request: Request):
                 effective_slots, final_approver_info
             )
 
-        return HTMLResponse(content=html_filled)
+        # 혼합 콘텐츠 완화: 가능한 경우 insecure 요청을 https로 업그레이드
+        return HTMLResponse(
+            content=html_filled,
+            headers={"Content-Security-Policy": "upgrade-insecure-requests"},
+        )
     except httpx.HTTPStatusError as e:
         raise HTTPException(
             status_code=e.response.status_code,
