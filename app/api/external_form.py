@@ -157,22 +157,73 @@ async def render_external_form(req: ExternalFormRequest, request: Request):
             pass
         # 메인 서버 절대 오리진 (프록시 환경 고려: X-Forwarded-Proto/Host 우선)
         try:
-            forwarded_proto = request.headers.get("x-forwarded-proto")
+            forwarded_proto = (
+                request.headers.get("x-forwarded-proto", "").split(",")[0].strip()
+            )
             forwarded_host = request.headers.get(
                 "x-forwarded-host"
             ) or request.headers.get("host")
-            if forwarded_host:
-                # 다중 값 대비 첫 값 사용
-                scheme = (
-                    (
-                        forwarded_proto
-                        or str(getattr(request.url, "scheme", ""))
-                        or "http"
-                    )
-                    .split(",")[0]
-                    .strip()
-                )
-                ui_origin = f"{scheme}://{forwarded_host}/ui"
+            # RFC 7239 Forwarded 헤더 처리(proto, host)
+            forwarded_header = request.headers.get("forwarded", "")
+            f_proto = ""
+            f_host = ""
+            if forwarded_header:
+                try:
+                    parts = [p.strip() for p in forwarded_header.split(";")]
+                    for p in parts:
+                        if p.lower().startswith("proto="):
+                            f_proto = p.split("=", 1)[1].strip().strip('"')
+                        elif p.lower().startswith("host="):
+                            f_host = p.split("=", 1)[1].strip().strip('"')
+                except Exception:
+                    pass
+
+            # 최종 host 추출
+            host = forwarded_host or f_host
+            if not host:
+                try:
+                    from urllib.parse import urlparse as _urlparse
+
+                    host = _urlparse(str(request.base_url)).netloc
+                except Exception:
+                    host = ""
+
+            # HTTPS 여부 판정
+            is_https = False
+            try:
+                if forwarded_proto.lower() == "https":
+                    is_https = True
+                elif f_proto.lower() == "https":
+                    is_https = True
+                elif request.headers.get("x-forwarded-ssl", "").lower() == "on":
+                    is_https = True
+                elif str(getattr(request.url, "scheme", "")).lower() == "https":
+                    is_https = True
+                # SUBMIT_BASE 가 https 이고 동일 호스트라면 https 선호
+                else:
+                    try:
+                        from urllib.parse import urlparse as _urlparse
+
+                        sb = str(submit_base)
+                        pu = _urlparse(sb)
+                        if (
+                            pu.scheme.lower() == "https"
+                            and pu.netloc
+                            and host
+                            and (pu.netloc == host)
+                        ):
+                            is_https = True
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+
+            # 혼합콘텐츠 방지: 프로토콜 상대 URL 사용(//host/ui). 브라우저가 현재 컨텍스트의 스킴을 상속.
+            if host:
+                ui_origin = f"//{host}/ui"
+                # 필요 시 절대 스킴 강제(테스트나 특정 환경용). https 선호.
+                if os.getenv("FORCE_UI_ORIGIN_ABSOLUTE", "false").lower() == "true":
+                    ui_origin = f"{'https' if is_https else 'http'}://{host}/ui"
             else:
                 ui_origin = str(request.base_url).rstrip("/") + "/ui"
         except Exception:
