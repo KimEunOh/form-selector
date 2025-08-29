@@ -186,7 +186,7 @@ class PurchaseApprovalProcessor(BaseFormProcessor):
                 ["attached_files_description", "attachedFilesDescription"], ""
             ),
             "totalPurchaseAmount": parse_amount(
-                get_any(["total_purchase_amount", "totalPurchaseAmount"], 0)
+                get_any(["total_purchase_amount", "totalPurchaseAmount"], "0")
             ),
             "specialNotes": get_any(["special_notes", "specialNotes"], ""),
             "draftDate": draft_date,
