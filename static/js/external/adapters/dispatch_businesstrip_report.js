@@ -58,6 +58,102 @@
     }catch(_){ }
   }
 
+  // 시작/종료일 입력 변화에 따른 총 일수(포함 계산) 동적 갱신
+  function bindDynamicDaysBadge(){
+    try{
+      if(window._DispatchDaysBadgeBound) return;
+      window._DispatchDaysBadgeBound = true;
+
+      function getIdsByKey(key){
+        var ids = [];
+        if(key) ids.push(String(key));
+        if(aliasMap && aliasMap[key]){ try{ ids = ids.concat(aliasMap[key]); }catch(_){ } }
+        return ids;
+      }
+      function getFirstElByIds(ids){
+        if(!ids || !ids.length) return null;
+        for(var i=0;i<ids.length;i++){
+          var el = document.getElementById(ids[i]) || document.querySelector('[name="'+ids[i]+'"]');
+          if(el) return el;
+        }
+        return null;
+      }
+      function readViaAliases(key){
+        var el = getFirstElByIds(getIdsByKey(key));
+        return el ? el.value : '';
+      }
+      function parseToDate(val){
+        if(!val) return null;
+        try{
+          var s = String(val).trim().replace(/[\.\/]/g, '-');
+          var m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+          if(!m) return null;
+          var y = Number(m[1]); var mo = Number(m[2]); var d = Number(m[3]);
+          var dt = new Date(y, mo - 1, d);
+          return isNaN(dt.getTime()) ? null : dt;
+        }catch(_){ return null; }
+      }
+      function daysDiffInclusive(st, ed){
+        if(!st || !ed) return 0;
+        var ms = ed.getTime() - st.getTime();
+        if(ms < 0) return 0;
+        return Math.floor(ms / 86400000) + 1; // 포함 일수
+      }
+      function setBadge(days){
+        try{
+          var dtLabel = document.querySelector('dt label[for="searchStDt"]');
+          if(!dtLabel) return;
+          var dt = dtLabel.closest('dt');
+          if(!dt) return;
+          var badge = dt.querySelector('.badge');
+          if(badge){ badge.textContent = '총 일수 : ' + (days || 0); }
+        }catch(_){ }
+      }
+      function updateDaysBadge(){
+        try{
+          var stRaw = readViaAliases('start_date');
+          var edRaw = readViaAliases('end_date');
+          if(!stRaw && !edRaw) return;
+          var st = parseToDate(stRaw);
+          var ed = parseToDate(edRaw || stRaw);
+          var n = daysDiffInclusive(st, ed);
+          setBadge(n);
+        }catch(_){ }
+      }
+
+      // 이벤트 바인딩 및 폴링으로 안정적으로 갱신
+      var bindTargets = [];
+      getIdsByKey('start_date').concat(getIdsByKey('end_date')).forEach(function(id){ if(bindTargets.indexOf(id)<0) bindTargets.push(id); });
+      bindTargets.forEach(function(id){
+        var el = document.getElementById(id) || document.querySelector('[name="'+id+'"]');
+        if(!el) return;
+        try{ el.addEventListener('change', updateDaysBadge, true); }catch(_){ }
+        try{ el.addEventListener('input', updateDaysBadge, true); }catch(_){ }
+        try{ el.addEventListener('blur', updateDaysBadge, true); }catch(_){ }
+        try{ el.addEventListener('keyup', updateDaysBadge, true); }catch(_){ }
+        try{ el.addEventListener('mouseup', function(){ setTimeout(updateDaysBadge, 0); setTimeout(updateDaysBadge, 120); }, true); }catch(_){ }
+      });
+      try{ document.addEventListener('click', function(){ setTimeout(updateDaysBadge, 0); setTimeout(updateDaysBadge, 150); }, true); }catch(_){ }
+
+      try{
+        var _last = { st:'', ed:'' };
+        if(!window._DispatchDaysBadgePoll){
+          window._DispatchDaysBadgePoll = setInterval(function(){
+            try{
+              var cur = { st:(readViaAliases('start_date')||''), ed:(readViaAliases('end_date')||'') };
+              if(cur.st!==_last.st || cur.ed!==_last.ed){ _last = cur; updateDaysBadge(); }
+            }catch(_){ }
+          }, 300);
+        }
+      }catch(_){ }
+
+      // 초기 즉시 갱신 및 지연 재시도
+      updateDaysBadge();
+      setTimeout(updateDaysBadge, 200);
+      setTimeout(updateDaysBadge, 800);
+    }catch(_){ }
+  }
+
   // 부트스트랩: 슬롯 채움 → 결재라인 렌더/조회 → UI 리이니셜라이즈
   async function bootstrap(slots, approverInfo){
     try{ console.log('[DispatchReportAdapter][DEBUG] bootstrap start'); }catch(_){ }
@@ -69,6 +165,9 @@
 
     // 기간/총일수 표시 보강 (서버 계산값 사용)
     try{ ensurePeriodFields(slots||{}); }catch(_){ }
+
+    // 시작/종료일 변경 시 총 일수 동적 갱신
+    try{ bindDynamicDaysBadge(); }catch(_){ }
 
     if(window.ApproverIntegration){
       window.ApproverIntegration.renderApprovalLine(approverInfo||{});
