@@ -81,6 +81,13 @@ app.mount(
 )
 
 
+# /ClientUI/chatbot/* 경로 호환 리다이렉트 → /ui/publish/*
+@app.get("/ClientUI/chatbot/{resource_path:path}")
+async def clientui_chatbot_redirect(resource_path: str, request: Request):
+    query = ("?" + str(request.url.query)) if request.url.query else ""
+    return RedirectResponse(url=f"/ui/publish/{resource_path}{query}", status_code=302)
+
+
 # favicon 핸들러: 에셋 미제공 시 204로 응답하여 404 콘솔 소음을 줄임
 @app.get("/favicon.ico")
 async def favicon_handler():
