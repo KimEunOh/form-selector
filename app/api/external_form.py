@@ -115,18 +115,69 @@ async def render_external_form(req: ExternalFormRequest, request: Request):
             except Exception:
                 pass
 
-            async with httpx.AsyncClient(timeout=20.0, verify=verify_ssl) as client:
-                resp = await client.get(template_url)
-                resp.raise_for_status()
-                html = resp.text
-        except httpx.RequestError as err:
+            async def _fetch_once(url: str) -> str:
+                async with httpx.AsyncClient(timeout=20.0, verify=verify_ssl) as client:
+                    resp = await client.get(url)
+                    resp.raise_for_status()
+                    return resp.text
+
+            try:
+                html = await _fetch_once(template_url)
+            except httpx.ConnectError as ce:
+                # 로컬 개발 환경에서 HTTPS 핸드셰이크 오류(WRONG_VERSION_NUMBER) 발생 시 HTTP로 재시도
+                # 단, 호스트가 localhost/127.0.0.1 또는 환경변수 FORCE_TEMPLATE_DOWNGRADE_HTTP=true 일 때만
+                msg = str(ce)
+                parsed = urlparse(template_url)
+                is_local_host = parsed.hostname in ("localhost", "127.0.0.1")
+                force_downgrade = (
+                    os.getenv("FORCE_TEMPLATE_DOWNGRADE_HTTP", "false").lower()
+                    == "true"
+                )
+                if (
+                    "WRONG_VERSION_NUMBER" in msg
+                    and parsed.scheme == "https"
+                    and (is_local_host or force_downgrade)
+                ):
+                    downgraded = template_url.replace("https://", "http://", 1)
+                    try:
+                        html = await _fetch_once(downgraded)
+                        template_url = downgraded  # base href 계산에 반영
+                    except Exception as e2:  # pragma: no cover - 드문 경로
+                        raise HTTPException(
+                            status_code=502,
+                            detail={
+                                "error": "TEMPLATE_FETCH_FAILED",
+                                "message": f"{msg}; downgrade failed: {e2}",
+                            },
+                        )
+                else:
+                    raise HTTPException(
+                        status_code=502,
+                        detail={
+                            "error": "TEMPLATE_FETCH_FAILED",
+                            "message": msg,
+                        },
+                    )
+            except httpx.RequestError as err:
+                raise HTTPException(
+                    status_code=502,
+                    detail={
+                        "error": "TEMPLATE_FETCH_FAILED",
+                        "message": str(err),
+                    },
+                )
+        except Exception as outer_err:
+            # 최상위 예외 가드 (안전망)
             raise HTTPException(
                 status_code=502,
                 detail={
                     "error": "TEMPLATE_FETCH_FAILED",
-                    "message": str(err),
+                    "message": str(outer_err),
                 },
             )
+        finally:
+            # 명시적 finally 블록으로 린터 경고 방지 및 자원 정리 포인트 보존
+            pass
 
         parsed = urlparse(template_url)
         base_href = f"{parsed.scheme}://{parsed.netloc}/"

@@ -82,24 +82,82 @@
   function bindCommonDelegates(){
     if (window._UIReinitDelegatesBound === true) return;
     window._UIReinitDelegatesBound = true;
+    function getList(ctx){
+      try{
+        var base = null;
+        if (ctx && ctx.closest){ base = ctx.closest('.detail_area'); }
+        if (!base){ base = document.querySelector('.detail_area'); }
+        return base ? base.querySelector('ul') : null;
+      }catch(_){ return null; }
+    }
+    function getTopItems(ul){
+      try{ return Array.prototype.filter.call((ul && ul.children)||[], function(el){ return el && el.tagName === 'LI'; }); }catch(_){ return []; }
+    }
+    function reindexAttributes(container, nextIndex){
+      try{
+        container.querySelectorAll('input, select, textarea, label').forEach(function(el){
+          ['id','name','for'].forEach(function(attr){
+            var v = el.getAttribute && el.getAttribute(attr);
+            if(!v) return;
+            // 접미 숫자만 다음 인덱스로 치환 (패턴에 종속되지 않도록 일반화)
+            var replaced = v.replace(/(\d+)$/, String(nextIndex));
+            if(replaced !== v){ el.setAttribute(attr, replaced); }
+          });
+          if(el.tagName==='INPUT' || el.tagName==='TEXTAREA'){ el.value = ''; }
+          if(el.tagName==='SELECT'){ el.value = ''; try{ el.dispatchEvent(new Event('change',{bubbles:true})); }catch(_){} }
+        });
+        // nice-select 잔여 래퍼 제거
+        Array.prototype.forEach.call(container.querySelectorAll('.nice-select'), function(el){ if(el.parentNode){ el.parentNode.removeChild(el); } });
+        Array.prototype.forEach.call(container.querySelectorAll('select'), function(sel){ sel.removeAttribute('style'); sel.classList.remove('nice-initialized'); });
+      }catch(_){ }
+    }
+
     document.addEventListener('click', function(e){
       var t = e && e.target; if(!t) return;
       // li 토글: 교통비/기타 상세 내역 펼침 버튼
       var el = t;
       while(el && el !== document){
         try{
-          // 마크업 변형 대응: ul > li 구조가 아닐 수도 있으므로 .detail_area 내 어디든 허용
-          if (el.matches && el.matches('.detail_area .btn_arr')){
-            var li = (el.closest && (el.closest('li') || el.closest('.box')));
-            if(li){
+          // 마크업 변형 대응: 버튼이 detail_area 밖이어도 가까운 li 기준으로 토글
+          if (el.matches && el.matches('.btn_arr')){
+            var btn = el.closest && el.closest('.btn_arr');
+            var li = btn && btn.closest ? btn.closest('li') : null;
+            if (li && li.closest && li.closest('.detail_area')){
               li.classList.toggle('active');
               e.preventDefault();
+              try{ if (e.stopImmediatePropagation) e.stopImmediatePropagation(); else if (e.stopPropagation) e.stopPropagation(); }catch(_){}
+              try{ document.dispatchEvent(new CustomEvent('formItemsChanged',{detail:{type:'toggle', target: li}})); }catch(_){ }
+              return;
             }
-            return;
           }
           if (el.matches && el.matches('.approval_line .btn_arr')){
             var al = el.closest && el.closest('.approval_line');
             if(al){ al.classList.toggle('active'); e.preventDefault(); }
+            return;
+          }
+          if (el.matches && el.matches('.btn_add')){
+            var ul = getList(el); if(!ul){ return; }
+            var items = getTopItems(ul);
+            var last = items[items.length-1]; if(!last){ return; }
+            var clone = last.cloneNode(true);
+            var nextIndex = items.length + 1;
+            reindexAttributes(clone, nextIndex);
+            ul.appendChild(clone);
+            try{ if(window.UIReinit && window.UIReinit.schedule){ window.UIReinit.schedule(); } }catch(_){ }
+            try{ document.dispatchEvent(new CustomEvent('formItemsChanged',{detail:{type:'add', index:nextIndex}})); }catch(_){ }
+            e.preventDefault();
+            try{ if (e.stopImmediatePropagation) e.stopImmediatePropagation(); else if (e.stopPropagation) e.stopPropagation(); }catch(_){}
+            return;
+          }
+          if (el.matches && el.matches('.btn_remove')){
+            var liToRemove = el.closest && el.closest('li');
+            var ul2 = getList(el); if(!ul2){ return; }
+            var items2 = getTopItems(ul2);
+            if(liToRemove && items2.length > 1){ liToRemove.remove(); }
+            try{ if(window.UIReinit && window.UIReinit.schedule){ window.UIReinit.schedule(); } }catch(_){ }
+            try{ document.dispatchEvent(new CustomEvent('formItemsChanged',{detail:{type:'remove'}})); }catch(_){ }
+            e.preventDefault();
+            try{ if (e.stopImmediatePropagation) e.stopImmediatePropagation(); else if (e.stopPropagation) e.stopPropagation(); }catch(_){}
             return;
           }
         }catch(_){ }

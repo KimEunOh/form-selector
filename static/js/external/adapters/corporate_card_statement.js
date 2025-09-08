@@ -225,53 +225,8 @@
             }catch(_e){}
           }
         }, true);
-        // 퍼블리싱 DOM의 상세 토글/행 추가/삭제 버튼 처리
-        document.addEventListener('click', function(e){
-          var btn = e.target; if(!btn) return;
-          var list = document.querySelector('.detail_area ul'); if(!list) return;
-          // 상세 토글 (각 항목의 화살표 버튼)
-          if(btn.classList && btn.classList.contains('btn_arr')){
-            // detail_area 내부의 버튼만 처리 (결재라인의 btn_arr와 구분)
-            var inDetail = btn.closest('.detail_area');
-            if(inDetail){
-              var liToggle = btn.closest('li');
-              if(liToggle){ liToggle.classList.toggle('active'); }
-              e.preventDefault();
-              return;
-            }
-          }
-          // 행 추가
-          if(btn.classList && btn.classList.contains('btn_add')){
-            var itemsEls = Array.prototype.filter.call((list && list.children)||[], function(el){ return el && el.tagName === 'LI'; });
-            var last = itemsEls[itemsEls.length-1]; if(!last) return;
-            var clone = last.cloneNode(true);
-            Array.prototype.forEach.call(clone.querySelectorAll('.nice-select'), function(el){ if(el.parentNode){ el.parentNode.removeChild(el); } });
-            Array.prototype.forEach.call(clone.querySelectorAll('select'), function(sel){ sel.removeAttribute('style'); sel.classList.remove('nice-initialized'); });
-            var nextIndex = itemsEls.length + 1;
-            clone.querySelectorAll('input, select, textarea, label').forEach(function(el){
-              ['id','name','for'].forEach(function(attr){
-                var v = el.getAttribute && el.getAttribute(attr);
-                if(!v) return;
-                el.setAttribute(attr, v.replace(/(usageAmount|usageCategory|merchantName|usageNotes|usageDate)\d+/, function(m){ return m.replace(/\d+$/, String(nextIndex)); }));
-              });
-              if(el.tagName==='INPUT' || el.tagName==='TEXTAREA'){ el.value = ''; }
-              if(el.tagName==='SELECT'){ el.value = ''; try{ el.dispatchEvent(new Event('change',{bubbles:true})); }catch(_){} }
-            });
-            list.appendChild(clone);
-            try{ if(window.UIReinit && window.UIReinit.schedule){ window.UIReinit.schedule(); } }catch(_e){}
-            setTimeout(ensureHiddenItemsAndTotals, 0);
-            e.preventDefault();
-            return;
-          }
-          // 행 삭제
-          if(btn.classList && btn.classList.contains('btn_remove')){
-            var li = btn.closest('li');
-            var itemsEls2 = Array.prototype.filter.call((list && list.children)||[], function(el){ return el && el.tagName === 'LI'; });
-            if(li && itemsEls2.length > 1){ li.remove(); setTimeout(ensureHiddenItemsAndTotals, 0); }
-            e.preventDefault();
-            return;
-          }
-        }, true);
+        // UI 동작은 공통 위임으로 이관됨. 폼 변경 이벤트만 수신해 동기화
+        document.addEventListener('formItemsChanged', function(){ try{ ensureHiddenItemsAndTotals(); }catch(_e){} }, true);
         // 입력 포맷터/마스크 적용 시 즉시 반영되지 않는 케이스 보강 (금액 입력 등)
         document.addEventListener('keyup', function(e){
           var t = e && e.target; if(!t) return;

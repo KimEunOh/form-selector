@@ -1,0 +1,279 @@
+---
+alwaysApply: true
+---
+
+## 브랜치/환경 운영 전략: 단일 코드 + 환경변수로 http/https 분리
+
+### 배경
+- 로컬 환경은 `http`, 운영(dev)은 `https`로 동작합니다.
+- 코드 분기를 최소화하고, 동일 코드베이스를 환경변수로만 구분하여 운영합니다.
+- 현재 구조는 이를 이미 지원하도록 구현되어 있습니다.
+  - `app/api/external_form.py`: 템플릿/자산 주입 시 프로토콜 상속(`//host/ui`) 및 환경 변수 기반 베이스 URL 사용
+  - `main.py`: CORS/정적자산 마운트 및 기본 라우팅 구성
+
+### 핵심 원칙
+- 브랜치는 기능 단위로만 생성하고, 환경 차이는 전부 `.env`로 해결
+- 절대 URL/프로토콜 하드코딩 금지. 서버가 head에 주입하는 베이스를 따름
+- 혼합 콘텐츠 방지: 운영에서는 항상 `https` 엔드포인트 사용
+
+### 필요한 환경변수 정리
+- FORM_TEMPLATE_BASE_URL: 외부 템플릿 서버 베이스 (`http://localhost:8080` | `https://templates.example.com`)
+- SUBMIT_API_BASE_URL: 제출 API 베이스 (`http://localhost:8000` | `https://dev-system.ntoday.kr` 등)
+- APPROVAL_API_BASE_URL: 결재/조회 API 베이스 (예: `https://dev-api.ntoday.kr/api/v1/epaper`)
+- ALLOWED_CORS_ORIGINS: CORS 허용 오리진 목록
+- FORCE_UI_ORIGIN_ABSOLUTE: `true`면 `http/https://host/ui` 절대 스킴 강제, 기본은 `false`로 `//host/ui` 사용
+- ALLOW_INSECURE_TEMPLATE_FETCH: 로컬에서 인증서 이슈 회피용 `true` 허용 (운영은 `false`)
+- HTTPX_VERIFY: 로컬에서 `false`로 SSL 검증 비활성화 가능 (운영은 기본 검증)
+- FORCE_TEMPLATE_DOWNGRADE_HTTP: 로컬에서 https 템플릿 fetch 실패 시 http로 강등 재시도 허용
+
+### 예시 설정
+```dotenv
+# .env.local (로컬)
+FORM_TEMPLATE_BASE_URL=http://localhost:8080
+SUBMIT_API_BASE_URL=http://localhost:8000
+APPROVAL_API_BASE_URL=https://dev-api.ntoday.kr/api/v1/epaper
+ALLOWED_CORS_ORIGINS=http://localhost:8080,http://localhost:8000
+FORCE_UI_ORIGIN_ABSOLUTE=false
+ALLOW_INSECURE_TEMPLATE_FETCH=true
+HTTPX_VERIFY=false
+FORCE_TEMPLATE_DOWNGRADE_HTTP=true
+
+# .env.dev (운영/dev)
+FORM_TEMPLATE_BASE_URL=https://templates.example.com
+SUBMIT_API_BASE_URL=https://dev-system.ntoday.kr
+APPROVAL_API_BASE_URL=https://dev-api.ntoday.kr/api/v1/epaper
+ALLOWED_CORS_ORIGINS=https://templates.example.com,https://dev-system.ntoday.kr
+FORCE_UI_ORIGIN_ABSOLUTE=true
+ALLOW_INSECURE_TEMPLATE_FETCH=false
+HTTPX_VERIFY=true
+FORCE_TEMPLATE_DOWNGRADE_HTTP=false
+```
+
+### 코드 반영 현황 체크
+- `external_form.py`
+  - submit_base 산출: `SUBMIT_API_BASE_URL`가 비거나 로컬 호스트면 요청 오리진으로 대체
+  - UI 자산 경로: 기본 `//{host}/ui`(프로토콜 상속). 필요 시 `FORCE_UI_ORIGIN_ABSOLUTE`로 절대 스킴 강제
+  - 외부 템플릿 fetch: 로컬에서 HTTPS 핸드셰이크 오류 시 `FORCE_TEMPLATE_DOWNGRADE_HTTP=true`면 http로 강등 재시도
+  - 잔여연차/결재 정보 주입 로직 포함(운영과 동일)
+- `main.py`
+  - CORS: `ALLOWED_CORS_ORIGINS` 또는 설정 모듈에서 로드
+  - 정적자산: `/ui` 경로로 서빙, 운영/로컬 동일 코드 사용
+
+### 브랜치 전략
+- 브랜치 역할 고정
+  - `dev`: 운영 배포 대상(Protected). PR/머지 전용
+  - `local`: 로컬/스테이징 통합 테스트용(선택). 항상 `dev`를 추종
+  - 기능브랜치(예: `Dispatch`): `dev`에서 분기, 작업 후 `dev`로 PR
+
+- 작업 흐름
+  1) 기능 개발: `Dispatch`에서 구현 → 로컬 실행은 `.env.local`로만 구분 (코드 동일)
+  2) 통합 테스트: 필요 시 `local`로 머지해 실검증(선택). 문제 시 `local`에서만 revert
+  3) 운영 반영: `Dispatch` → `dev` PR 머지, 태깅(Optional)
+  4) 정리: `local`을 `dev`로 하드 리셋해 드리프트 제거
+
+### Git 명령 예시
+```bash
+# local을 dev 최신으로 맞춤
+git checkout local
+git fetch origin
+git reset --hard origin/dev
+
+# 기능브랜치 리베이스
+git checkout Dispatch
+git fetch origin
+git rebase origin/dev
+
+# local에서 통합 테스트
+git checkout local
+git merge --no-ff Dispatch
+git push origin local
+
+# 운영 반영
+git checkout dev
+git merge --no-ff Dispatch
+git push origin dev
+git tag -a vX.Y.Z -m "Dispatch badge logic"
+git push origin vX.Y.Z
+
+# local 드리프트 초기화
+git checkout local
+git reset --hard origin/dev
+git push -f origin local
+```
+
+### 테스트 체크리스트
+- 로컬(.env.local)
+  - `/external-form` 렌더 시 head에 `window.__FORM_SUBMIT_BASE__`가 http로 주입되는지
+  - `//host/ui`(또는 http 강제)로 정적 자산이 로드되는지
+  - 외부 템플릿 서버가 http로 문제없이 응답하는지
+- 운영(.env.dev)
+  - 모든 외부 요청/자산이 https로만 로드(혼합콘텐츠 경고 없음)
+  - 쿠키 `secure`/`samesite` 설정 기대치 확인
+  - CORS 오리진 매칭 확인
+
+### 리스크와 가드
+- 혼합콘텐츠: 운영에서는 반드시 https 엔드포인트로 설정
+- CORS: 외부 템플릿/메인 서버 오리진을 모두 등록
+- 인증서/SSL: 로컬만 검증 완화 플래그 허용, 운영에서는 항상 검증
+- 캐시: 정적 자산 버저닝(`?v=...`) 유지
+
+
+## 브랜치/환경 운영 전략: 단일 코드 + 환경변수로 http/https 분리
+
+### 배경
+- 로컬 환경은 `http`, 운영(dev)은 `https`로 동작합니다.
+- 코드 분기를 최소화하고, 동일 코드베이스를 환경변수로만 구분하여 운영합니다.
+- 현재 구조는 이를 이미 지원하도록 구현되어 있습니다.
+  - `app/api/external_form.py`: 템플릿/자산 주입 시 프로토콜 상속(`//host/ui`) 및 환경 변수 기반 베이스 URL 사용
+  - `main.py`: CORS/정적자산 마운트 및 기본 라우팅 구성
+
+### 핵심 원칙
+- 브랜치는 기능 단위로만 생성하고, 환경 차이는 전부 `.env`로 해결
+- 절대 URL/프로토콜 하드코딩 금지. 서버가 head에 주입하는 베이스를 따름
+- 혼합 콘텐츠 방지: 운영에서는 항상 `https` 엔드포인트 사용
+
+### 필요한 환경변수 정리
+- FORM_TEMPLATE_BASE_URL: 외부 템플릿 서버 베이스 (`http://localhost:8080` | `https://templates.example.com`)
+- SUBMIT_API_BASE_URL: 제출 API 베이스 (`http://localhost:8000` | `https://dev-system.ntoday.kr` 등)
+- APPROVAL_API_BASE_URL: 결재/조회 API 베이스 (예: `https://dev-api.ntoday.kr/api/v1/epaper`)
+- ALLOWED_CORS_ORIGINS: CORS 허용 오리진 목록
+- FORCE_UI_ORIGIN_ABSOLUTE: `true`면 `http/https://host/ui` 절대 스킴 강제, 기본은 `false`로 `//host/ui` 사용
+- ALLOW_INSECURE_TEMPLATE_FETCH: 로컬에서 인증서 이슈 회피용 `true` 허용 (운영은 `false`)
+- HTTPX_VERIFY: 로컬에서 `false`로 SSL 검증 비활성화 가능 (운영은 기본 검증)
+- FORCE_TEMPLATE_DOWNGRADE_HTTP: 로컬에서 https 템플릿 fetch 실패 시 http로 강등 재시도 허용
+
+### 예시 설정
+```dotenv
+# .env.local (로컬)
+FORM_TEMPLATE_BASE_URL=http://localhost:8080
+SUBMIT_API_BASE_URL=http://localhost:8000
+APPROVAL_API_BASE_URL=https://dev-api.ntoday.kr/api/v1/epaper
+ALLOWED_CORS_ORIGINS=http://localhost:8080,http://localhost:8000
+FORCE_UI_ORIGIN_ABSOLUTE=false
+ALLOW_INSECURE_TEMPLATE_FETCH=true
+HTTPX_VERIFY=false
+FORCE_TEMPLATE_DOWNGRADE_HTTP=true
+
+# .env.dev (운영/dev)
+FORM_TEMPLATE_BASE_URL=https://templates.example.com
+SUBMIT_API_BASE_URL=https://dev-system.ntoday.kr
+APPROVAL_API_BASE_URL=https://dev-api.ntoday.kr/api/v1/epaper
+ALLOWED_CORS_ORIGINS=https://templates.example.com,https://dev-system.ntoday.kr
+FORCE_UI_ORIGIN_ABSOLUTE=true
+ALLOW_INSECURE_TEMPLATE_FETCH=false
+HTTPX_VERIFY=true
+FORCE_TEMPLATE_DOWNGRADE_HTTP=false
+```
+
+### 코드 반영 현황 체크
+- `external_form.py`
+  - submit_base 산출: `SUBMIT_API_BASE_URL`가 비거나 로컬 호스트면 요청 오리진으로 대체
+  - UI 자산 경로: 기본 `//{host}/ui`(프로토콜 상속). 필요 시 `FORCE_UI_ORIGIN_ABSOLUTE`로 절대 스킴 강제
+  - 외부 템플릿 fetch: 로컬에서 HTTPS 핸드셰이크 오류 시 `FORCE_TEMPLATE_DOWNGRADE_HTTP=true`면 http로 강등 재시도
+  - 잔여연차/결재 정보 주입 로직 포함(운영과 동일)
+- `main.py`
+  - CORS: `ALLOWED_CORS_ORIGINS` 또는 설정 모듈에서 로드
+  - 정적자산: `/ui` 경로로 서빙, 운영/로컬 동일 코드 사용
+
+### 브랜치 전략
+- 브랜치 역할 고정
+  - `dev`: 운영 배포 대상(Protected). PR/머지 전용
+  - `local`: 로컬/스테이징 통합 테스트용(선택). 항상 `dev`를 추종
+  - 기능브랜치(예: `Dispatch`): `dev`에서 분기, 작업 후 `dev`로 PR
+
+- 작업 흐름
+  1) 기능 개발: `Dispatch`에서 구현 → 로컬 실행은 `.env.local`로만 구분 (코드 동일)
+  2) 통합 테스트: 필요 시 `local`로 머지해 실검증(선택). 문제 시 `local`에서만 revert
+  3) 운영 반영: `Dispatch` → `dev` PR 머지, 태깅(Optional)
+  4) 정리: `local`을 `dev`로 하드 리셋해 드리프트 제거
+
+### Git 명령 예시
+```bash
+# local을 dev 최신으로 맞춤
+git checkout local
+git fetch origin
+git reset --hard origin/dev
+
+# 기능브랜치 리베이스
+git checkout Dispatch
+git fetch origin
+git rebase origin/dev
+
+# local에서 통합 테스트
+git checkout local
+git merge --no-ff Dispatch
+git push origin local
+
+# 운영 반영
+git checkout dev
+git merge --no-ff Dispatch
+git push origin dev
+git tag -a vX.Y.Z -m "Dispatch badge logic"
+git push origin vX.Y.Z
+
+# local 드리프트 초기화
+git checkout local
+git reset --hard origin/dev
+git push -f origin local
+```
+
+### 테스트 체크리스트
+- 로컬(.env.local)
+  - `/external-form` 렌더 시 head에 `window.__FORM_SUBMIT_BASE__`가 http로 주입되는지
+  - `//host/ui`(또는 http 강제)로 정적 자산이 로드되는지
+  - 외부 템플릿 서버가 http로 문제없이 응답하는지
+- 운영(.env.dev)
+  - 모든 외부 요청/자산이 https로만 로드(혼합콘텐츠 경고 없음)
+  - 쿠키 `secure`/`samesite` 설정 기대치 확인
+  - CORS 오리진 매칭 확인
+
+### 리스크와 가드
+- 혼합콘텐츠: 운영에서는 반드시 https 엔드포인트로 설정
+- CORS: 외부 템플릿/메인 서버 오리진을 모두 등록
+- 인증서/SSL: 로컬만 검증 완화 플래그 허용, 운영에서는 항상 검증
+- 캐시: 정적 자산 버저닝(`?v=...`) 유지
+
+
+### 실행 절차 (PowerShell)
+
+1) .env.local 생성 (로컬 http)
+```dotenv
+FORM_TEMPLATE_BASE_URL=http://localhost:8080
+SUBMIT_API_BASE_URL=http://localhost:8000
+APPROVAL_API_BASE_URL=https://dev-api.ntoday.kr/api/v1/epaper
+ALLOWED_CORS_ORIGINS=http://localhost:8080,http://localhost:8000
+FORCE_UI_ORIGIN_ABSOLUTE=false
+ALLOW_INSECURE_TEMPLATE_FETCH=true
+HTTPX_VERIFY=false
+FORCE_TEMPLATE_DOWNGRADE_HTTP=true
+```
+
+2) .env.dev 생성 (운영 https)
+```dotenv
+FORM_TEMPLATE_BASE_URL=https://templates.example.com
+SUBMIT_API_BASE_URL=https://dev-system.ntoday.kr
+APPROVAL_API_BASE_URL=https://dev-api.ntoday.kr/api/v1/epaper
+ALLOWED_CORS_ORIGINS=https://templates.example.com,https://dev-system.ntoday.kr
+FORCE_UI_ORIGIN_ABSOLUTE=true
+ALLOW_INSECURE_TEMPLATE_FETCH=false
+HTTPX_VERIFY=true
+FORCE_TEMPLATE_DOWNGRADE_HTTP=false
+```
+
+3) 로컬 실행 (예)
+```powershell
+uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+4) 브랜치/Git 검증 플로우
+```bash
+git checkout local && git fetch origin && git reset --hard origin/dev
+git checkout Dispatch && git fetch origin && git rebase origin/dev
+git checkout local && git merge --no-ff Dispatch && git push origin local
+# 테스트 OK 후 운영 반영
+git checkout dev && git merge --no-ff Dispatch && git push origin dev
+git tag -a vX.Y.Z -m "Dispatch badge logic" && git push origin vX.Y.Z
+# 드리프트 제거
+git checkout local && git reset --hard origin/dev && git push -f origin local
+```
+
