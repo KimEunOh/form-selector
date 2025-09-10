@@ -2,6 +2,7 @@
 <html lang="ko" xml:lang="ko" xmlns="http://www.w3.org/1999/xhtml" xmlns:th="http://www.thymeleaf.org">
 <head>
     <th:block th:insert="~{/soulGod/fragments/headChatbot :: headChatbot}"></th:block>
+    <th:block th:insert="~{/soulGod/pages/gw/epaper/form/register/common :: script()}"></th:block>
     <script th:inline="javascript">
         $(function(){
             //datepicker
@@ -42,10 +43,9 @@
                 <div class="draft">
                     <div class="tit">
                         <span>기안</span>
-                        <span class="date">(2025.07.14)</span>
+                        <span class="date"></span>
                     </div>
                     <div class="name">
-                        이철수 선임
                         <button type="button" class="btn_arr"></button>
                     </div>
                 </div>
@@ -55,7 +55,7 @@
                             <dl>
                                 <dt>합의</dt>
                                 <dd>
-                                    <div class="name">이영희 책임</div>
+                                    <div class="name"></div>
                                     <button type="button" class="btn">변경</button>
                                 </dd>
                             </dl>
@@ -64,7 +64,7 @@
                             <dl>
                                 <dt>결재</dt>
                                 <dd>
-                                    <div class="name">김명수 이사</div>
+                                    <div class="name"></div>
                                     <button type="button" class="btn">변경</button>
                                 </dd>
                             </dl>
@@ -73,7 +73,7 @@
                             <dl>
                                 <dt>참조</dt>
                                 <dd>
-                                    <div class="name">-</div>
+                                    <div class="name"></div>
                                     <button type="button" class="btn">추가</button>
                                 </dd>
                             </dl>
@@ -90,7 +90,7 @@
                                 <dt><label for="date">기안일</label></dt>
                                 <dd>
                                     <div class="input">
-                                        <input type="text" id="date" name="draftDate" class="datepicker" readonly value="{draftDate}">
+                                        <input type="text" id="date" name="draftDate" class="datepicker">
                                     </div>
                                 </dd>
                             </dl>
@@ -106,11 +106,11 @@
                                                     <div class="box_head">
                                                         <div class="tit">
                                                             <button type="button" class="btn_arr"></button>
-                                                            <p>델 울트라샤프 27인치 모니터</p>
+                                                            <p></p>
                                                         </div>
                                                         <div class="data">
                                                             <div class="input inp_sm">
-                                                                <input type="text" id="itemTotalPrice1" name="itemTotalPrice1" class="comma" placeholder="입력하세요." value="1700000">
+                                                                <input type="text" id="itemTotalPrice1" name="itemTotalPrice1" class="comma" placeholder="입력하세요." value="0">
                                                             </div>
                                                             <button type="button" class="btn btn_remove"></button>
                                                         </div>
@@ -121,7 +121,7 @@
                                                                 <dt><label for="itemName1">품명</label></dt>
                                                                 <dd>
                                                                     <div class="input">
-                                                                        <input type="text" id="itemName1" name="itemName1" placeholder="입력하세요." value="델 울트라샤프 27인치 모니터">
+                                                                        <input type="text" id="itemName1" name="itemName1" placeholder="입력하세요." value="">
                                                                     </div>
                                                                 </dd>
                                                             </dl>
@@ -131,7 +131,7 @@
                                                                 <dt><label for="itemSpec1">규격/사양</label></dt>
                                                                 <dd>
                                                                     <div class="input">
-                                                                        <input type="text" id="itemSpec1" name="itemSpec1" placeholder="입력하세요." value="모델명 U2723QE 4K해상도">
+                                                                        <input type="text" id="itemSpec1" name="itemSpec1" placeholder="입력하세요." value="">
                                                                     </div>
                                                                 </dd>
                                                             </dl>
@@ -142,7 +142,7 @@
                                                                     <dt><label for="itemUnitPrice1">단가</label></dt>
                                                                     <dd>
                                                                         <div class="input">
-                                                                            <input type="text" id="itemUnitPrice1" name="itemUnitPrice1" class="comma" placeholder="입력하세요." value="860000">
+                                                                            <input type="text" id="itemUnitPrice1" name="itemUnitPrice1" class="comma" placeholder="입력하세요." value="0">
                                                                         </div>
                                                                     </dd>
                                                                 </dl>
@@ -200,7 +200,7 @@
                                 <dt><label for="totalPurchaseAmount">총 금액</label></dt>
                                 <dd>
                                     <div class="input">
-                                        <input type="text" id="totalPurchaseAmount" name="totalPurchaseAmount" class="comma" placeholder="입력하세요." value="{totalPurchaseAmount}">
+                                        <input type="text" id="totalPurchaseAmount" name="totalPurchaseAmount" class="comma" placeholder="입력하세요." value="}">
                                         <button type="button" class="btn_del" tabindex="-1">
                                             <span class="blind">삭제</span>
                                         </button>
@@ -215,7 +215,7 @@
                                 </dt>
                                 <dd>
                                     <div class="input">
-                                        <input type="text" id="paymentTerms" name="paymentTerms" placeholder="입력하세요." value="{paymentTerms}">
+                                        <input type="text" id="paymentTerms" name="paymentTerms" placeholder="입력하세요." value="">
                                         <button type="button" class="btn_del" tabindex="-1">
                                             <span class="blind">삭제</span>
                                         </button>
@@ -230,7 +230,7 @@
                                 </dt>
                                 <dd>
                                     <div class="input">
-                                        <input type="text" id="deliveryLocation" name="deliveryLocation" placeholder="입력하세요." value="{deliveryLocation}">
+                                        <input type="text" id="deliveryLocation" name="deliveryLocation" placeholder="입력하세요." value="">
                                         <button type="button" class="btn_del" tabindex="-1">
                                             <span class="blind">삭제</span>
                                         </button>
@@ -254,9 +254,17 @@
                         </div>
                         <div class="row">
                             <dl class="col">
+                                <dt><label for="purpose">구매 사유</label></dt>
+                                <dd>
+                                    <textarea name="purpose" id="purpose" placeholder="입력하세요."></textarea>
+                                </dd>
+                            </dl>
+                        </div>
+                        <div class="row">
+                            <dl class="col">
                                 <dt><label for="specialNotes">특이사항</label></dt>
                                 <dd>
-                                    <textarea name="specialNotes" id="specialNotes" placeholder="입력하세요.">{specialNotes}</textarea>
+                                    <textarea name="specialNotes" id="specialNotes" placeholder="입력하세요."></textarea>
                                 </dd>
                             </dl>
                         </div>
@@ -269,5 +277,6 @@
         </div>
     </div>
 </div>
+<script th:src="@{/ClientUI/chatbot/js/adapters/master06.js}"></script>
 </body>
 </html>

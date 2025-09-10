@@ -230,6 +230,7 @@ class PurchaseApprovalFormSlots(BaseModel):
     draft_department: Optional[str] = Field(None, description="기안 부서")
     drafter_name: Optional[str] = Field(None, description="기안자 이름")
     draft_date: Optional[str] = Field(None, description="기안일 (자연어 날짜)")
+    purpose: Optional[str] = Field(None, description="문서 단일 구매 사유/사용 목적")
     items: Optional[List[PurchaseItem]] = Field(
         None, description="품의 요청 항목 리스트"
     )

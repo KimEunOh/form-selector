@@ -2,6 +2,7 @@
 <html lang="ko" xml:lang="ko" xmlns="http://www.w3.org/1999/xhtml" xmlns:th="http://www.thymeleaf.org">
 <head>
     <th:block th:insert="~{/soulGod/fragments/headChatbot :: headChatbot}"></th:block>
+    <th:block th:insert="~{/soulGod/pages/gw/epaper/form/register/common :: script()}"></th:block>
     <script th:inline="javascript">
         $(function(){
             //datepicker
@@ -31,10 +32,10 @@
                 <div class="draft">
                     <div class="tit">
                         <span>기안</span>
-                        <span class="date">(2025.07.14)</span>
+                        <span class="date"></span>
                     </div>
                     <div class="name">
-                        이철수 선임
+
                         <button type="button" class="btn_arr"></button>
                     </div>
                 </div>
@@ -44,7 +45,7 @@
                             <dl>
                                 <dt>합의</dt>
                                 <dd>
-                                    <div class="name">이영희 책임</div>
+                                    <div class="name"></div>
                                     <button type="button" class="btn">변경</button>
                                 </dd>
                             </dl>
@@ -53,7 +54,7 @@
                             <dl>
                                 <dt>결재</dt>
                                 <dd>
-                                    <div class="name">김명수 이사</div>
+                                    <div class="name"></div>
                                     <button type="button" class="btn">변경</button>
                                 </dd>
                             </dl>
@@ -90,7 +91,7 @@
                             <dl class="col">
                                 <dt><label for="expenseReason">지출 사유</label></dt>
                                 <dd>
-                                    <textarea name="expenseReason" id="expenseReason" placeholder="입력하세요.">{expenseReason}</textarea>
+                                    <textarea name="expenseReason" id="expenseReason" placeholder="입력하세요."></textarea>
                                 </dd>
                             </dl>
                         </div>
@@ -105,11 +106,11 @@
                                                     <div class="box_head">
                                                         <div class="tit">
                                                             <button type="button" class="btn_arr"></button>
-                                                            <p>교통비</p>
+                                                            <p></p>
                                                         </div>
                                                         <div class="data">
                                                             <div class="input inp_sm">
-                                                                <input type="text" id="expenseAmount1" name="expenseAmount1" class="comma" placeholder="입력하세요." value="160300">
+                                                                <input type="text" id="expenseAmount1" name="expenseAmount1" class="comma" placeholder="입력하세요." value="0">
                                                                 <button type="button" class="btn_del" tabindex="-1">
                                                                     <span class="blind">삭제</span>
                                                                 </button>
@@ -179,11 +180,11 @@
                                                     <div class="box_head">
                                                         <div class="tit">
                                                             <button type="button" class="btn_arr"></button>
-                                                            <p>숙박비</p>
+                                                            <p></p>
                                                         </div>
                                                         <div class="data">
                                                             <div class="input inp_sm">
-                                                                <input type="text" id="expenseAmount2" name="expenseAmount2" class="comma" placeholder="입력하세요." value="160300">
+                                                                <input type="text" id="expenseAmount2" name="expenseAmount2" class="comma" placeholder="입력하세요." value="0">
                                                                 <button type="button" class="btn_del" tabindex="-1">
                                                                     <span class="blind">삭제</span>
                                                                 </button>
@@ -253,11 +254,11 @@
                                                     <div class="box_head">
                                                         <div class="tit">
                                                             <button type="button" class="btn_arr"></button>
-                                                            <p>식대</p>
+                                                            <p></p>
                                                         </div>
                                                         <div class="data">
                                                             <div class="input inp_sm">
-                                                                <input type="text" id="expenseAmount3" name="expenseAmount3" class="comma" placeholder="입력하세요." value="160300">
+                                                                <input type="text" id="expenseAmount3" name="expenseAmount3" class="comma" placeholder="입력하세요." value="0">
                                                                 <button type="button" class="btn_del" tabindex="-1">
                                                                     <span class="blind">삭제</span>
                                                                 </button>
@@ -352,5 +353,6 @@
         </div>
     </div>
 </div>
+<script th:src="@{/ClientUI/chatbot/js/adapters/master07.js}"></script>
 </body>
 </html>
