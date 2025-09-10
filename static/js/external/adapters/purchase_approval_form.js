@@ -15,7 +15,8 @@
     special_notes: ['specialNotes']
   };
   var normalizers = {
-    total_purchase_amount: function(v){ var n = Number(String(v||'').replace(/[^\d.-]/g,'')); return isNaN(n) ? 0 : n; }
+    total_purchase_amount: function(v){ var n = Number(String(v||'').replace(/[^\d.-]/g,'')); return isNaN(n) ? 0 : n; },
+    draft_date: function(v){ return toDotsYmd(v); }
   };
 
   // URL 경로에서 mstPid 추출 (결재라인 조회 시 사용)
@@ -23,6 +24,18 @@
   // 숫자 파싱 및 표시 유틸
   function parseNumber(value){ var n = Number(String(value||'').replace(/[^\d.-]/g,'')); return isNaN(n)?0:n; }
   function formatComma(n){ try{ var num = parseNumber(n); return num ? num.toLocaleString('ko-KR') : ''; }catch(_){ return String(n||''); } }
+
+  // 날짜 포맷 유틸: YYYY-(MM)-(DD) → YYYY.MM.DD
+  function toDotsYmd(v){
+    if(v==null||v==='') return v;
+    try{
+      var s=String(v).trim().replace(/[\/]/g,'-').replace(/\./g,'-');
+      var m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+      if(!m) return v;
+      var y=m[1], mo=('0'+m[2]).slice(-2), d=('0'+m[3]).slice(-2);
+      return y+'.'+mo+'.'+d;
+    }catch(_){ return v; }
+  }
 
   // 입력 요소가 비어 있거나 플레이스홀더일 때만 값을 채우고 input/change 이벤트를 발생시킴
   function setIfEmpty(selector, value){
@@ -40,7 +53,7 @@
   }
 
   function getTodayYmd(){
-    try{ var d=new Date(); var y=d.getFullYear(); var m=String(d.getMonth()+1).padStart(2,'0'); var day=String(d.getDate()).padStart(2,'0'); return y+'-'+m+'-'+day; }catch(_){ return ''; }
+    try{ var d=new Date(); var y=d.getFullYear(); var m=String(d.getMonth()+1).padStart(2,'0'); var day=String(d.getDate()).padStart(2,'0'); return y+'.'+m+'.'+day; }catch(_){ return ''; }
   }
 
   // 기안일 필드 보강: 슬롯/오늘 기준으로 UI와 위젯 동기화
@@ -48,6 +61,7 @@
     try{
       var dd = (slots && (slots.draft_date || slots.draftDate)) || '';
       if(!dd){ dd = getTodayYmd(); }
+      dd = toDotsYmd(dd);
       if(!dd) return;
       setIfEmpty('input[name="draftDate"]', dd);
       setIfEmpty('#date', dd);

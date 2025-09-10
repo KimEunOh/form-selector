@@ -2,6 +2,7 @@
 <html lang="ko" xml:lang="ko" xmlns="http://www.w3.org/1999/xhtml" xmlns:th="http://www.thymeleaf.org">
 <head>
     <th:block th:insert="~{/soulGod/fragments/headChatbot :: headChatbot}"></th:block>
+    <th:block th:insert="~{/soulGod/pages/gw/epaper/form/register/common :: script()}"></th:block>
     <script th:inline="javascript">
         $(function(){
             //datepicker
@@ -26,6 +27,27 @@
             });
         });
     </script>
+    <style>
+        /* 주말 제외 버튼 - 연한 파스텔톤 배경, 검은 텍스트 */
+        #workDaysBtn {
+            background-color: #F3F4F6; /* 연한 회색 */
+            color: #111;
+            border: 1px solid #E5E7EB;
+            border-radius: 6px;
+        }
+        #workDaysBtn:hover {
+            background-color: #E9EAEC;
+            border-color: #D1D5DB;
+        }
+        #workDaysBtn:active {
+            background-color: #E5E7EB;
+            border-color: #D1D5DB;
+        }
+        #workDaysBtn:focus {
+            outline: none;
+            box-shadow: 0 0 0 3px rgba(17, 24, 39, 0.12);
+        }
+    </style>
 </head>
 <body>
 <div id="wrap">
@@ -36,10 +58,9 @@
                 <div class="draft">
                     <div class="tit">
                         <span>기안</span>
-                        <span class="date">(2025.07.14)</span>
+                        <span class="date"></span>
                     </div>
                     <div class="name">
-                        이철수 선임
                         <button type="button" class="btn_arr"></button>
                     </div>
                 </div>
@@ -49,7 +70,7 @@
                             <dl>
                                 <dt>합의</dt>
                                 <dd>
-                                    <div class="name">이영희 책임</div>
+                                    <div class="name"></div>
                                     <button type="button" class="btn">변경</button>
                                 </dd>
                             </dl>
@@ -58,7 +79,7 @@
                             <dl>
                                 <dt>결재</dt>
                                 <dd>
-                                    <div class="name">김명수 이사</div>
+                                    <div class="name"></div>
                                     <button type="button" class="btn">변경</button>
                                 </dd>
                             </dl>
@@ -67,7 +88,7 @@
                             <dl>
                                 <dt>참조</dt>
                                 <dd>
-                                    <div class="name">-</div>
+                                    <div class="name"></div>
                                     <button type="button" class="btn">추가</button>
                                 </dd>
                             </dl>
@@ -81,7 +102,7 @@
                     <div class="form">
                         <div class="row">
                             <dl class="col">
-                                <dt><label for="searchStDt">기간</label> <span class="badge">총 일수 : 1</span></dt>
+                                <dt><label for="searchStDt">기간</label></dt>
                                 <dd>
                                     <div class="term_form">
                                         <div class="input">
@@ -94,6 +115,15 @@
                                             <input type="text" id="searchEdDt" name="endDate" class="datepicker" readonly value="{endDate}">
                                         </div>
                                     </div>
+                                    <!-- 근무 일수(직접 입력) -->
+                                    <div class="input">
+                                        <dt><label for="workDays">근무 일수(직접 입력)</label></dt>
+                                        <input type="text" id="workDays" name="workDays" min="1" step="1" placeholder="일수 입력" value="">
+                                        <button type="button" id="workDaysBtn" class="btn btn_md">주말을 제외한 근무일수 계산</button>
+                                        <div style="margin-top:1px;">
+                                            <span style="color:#d93025; font-size:12px;">공휴일·연차가 존재하는 경우 추가 제외해주세요.</span>
+                                        </div>
+                                    </div>
                                 </dd>
                             </dl>
                         </div>
@@ -102,7 +132,7 @@
                                 <dt><label for="origin">출발지</label></dt>
                                 <dd>
                                     <div class="input">
-                                        <input type="text" id="origin" name="origin" placeholder="입력하세요." value="{origin}">
+                                        <input type="text" id="origin" name="origin" placeholder="입력하세요." value="">
                                         <button type="button" class="btn_del" tabindex="-1">
                                             <span class="blind">삭제</span>
                                         </button>
@@ -115,7 +145,7 @@
                                 <dt><label for="destination">파견지 또는 출장지</label></dt>
                                 <dd>
                                     <div class="input">
-                                        <input type="text" id="destination" name="destination" placeholder="입력하세요." value="{destination}">
+                                        <input type="text" id="destination" name="destination" placeholder="입력하세요." value="">
                                         <button type="button" class="btn_del" tabindex="-1">
                                             <span class="blind">삭제</span>
                                         </button>
@@ -129,7 +159,7 @@
                                     <label for="purpose">파견/출장 목적</label>
                                 </dt>
                                 <dd>
-                                    <textarea name="purpose" id="purpose" placeholder="입력하세요.">{purpose}</textarea>
+                                    <textarea name="purpose" id="purpose" placeholder="입력하세요."></textarea>
                                 </dd>
                             </dl>
                         </div>
@@ -139,7 +169,7 @@
                                     <label for="reportDetails">주요 업무 내용 및 결과(보고사항)</label>
                                 </dt>
                                 <dd>
-                                    <textarea name="reportDetails" id="reportDetails" placeholder="입력하세요.">{reportDetails}</textarea>
+                                    <textarea name="reportDetails" id="reportDetails" placeholder="입력하세요."></textarea>
                                 </dd>
                             </dl>
                         </div>
@@ -149,18 +179,19 @@
                                     <label for="notes">기타 특이사항</label>
                                 </dt>
                                 <dd>
-                                    <textarea name="notes" id="notes" placeholder="입력하세요.">{notes}</textarea>
+                                    <textarea name="notes" id="notes" placeholder="입력하세요."></textarea>
                                 </dd>
                             </dl>
                         </div>
-                    </div>
-                    <div class="btn_area">
-                        <button type="button" class="btn btn_md fill_primary">제출하기</button>
+                        <div class="btn_area">
+                            <button type="button" class="btn btn_md fill_primary">제출하기</button>
+                        </div>
                     </div>
                 </fieldset>
             </form>
         </div>
     </div>
 </div>
+<script th:src="@{/ClientUI/chatbot/js/adapters/master04.js}"></script>
 </body>
 </html>

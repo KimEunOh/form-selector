@@ -91,25 +91,25 @@ class DispatchReportProcessor(BaseFormProcessor):
             or form_data.get("durationDays")
             or form_data.get("duration")
         )
-        period_days = 0
+        work_days = 0
         try:
             if duration_raw is not None and str(duration_raw).strip() != "":
                 try:
-                    period_days = int(duration_raw)
+                    work_days = int(duration_raw)
                 except ValueError:
-                    period_days = self.convert_duration_days(str(duration_raw))
+                    work_days = self.convert_duration_days(str(duration_raw))
         except Exception:
-            period_days = 0
+            work_days = 0
 
         # duration 정보가 없으면 날짜 차이로 포함일 계산
-        if period_days <= 0 and start_date and end_date:
+        if work_days <= 0 and start_date and end_date:
             try:
                 sd = datetime.strptime(start_date, "%Y-%m-%d").date()
                 ed = datetime.strptime(end_date, "%Y-%m-%d").date()
                 if sd <= ed:
-                    period_days = (ed - sd).days + 1
+                    work_days = (ed - sd).days + 1
             except Exception:
-                period_days = 0
+                work_days = 0
 
         # 보고/비고 플레이스홀더 방지: 템플릿 플레이스홀더가 그대로 전달된 경우 빈 문자열로 정리
         def clean_placeholder(val: Optional[str]) -> str:
@@ -125,7 +125,11 @@ class DispatchReportProcessor(BaseFormProcessor):
             except Exception:
                 return ""
 
-        mst_pid = str(self.form_config.get("mstPid")) if isinstance(self.form_config, dict) else "5"
+        mst_pid = (
+            str(self.form_config.get("mstPid"))
+            if isinstance(self.form_config, dict)
+            else "5"
+        )
         payload = {
             "mstPid": mst_pid,  # API 명세에 맞게 string 형태로 수정
             "aprvNm": "파견 및 출장 보고서",
@@ -134,7 +138,7 @@ class DispatchReportProcessor(BaseFormProcessor):
             "apdInfo": json.dumps(
                 {
                     "destination": form_data.get("destination", ""),
-                    "periodDays": int(period_days),
+                    "workDays": int(work_days),
                     "reportDetails": clean_placeholder(
                         form_data.get("report_details", "")
                     ),
@@ -180,12 +184,12 @@ class DispatchReportProcessor(BaseFormProcessor):
                     }
                 )
 
-        # 안전장치: periodDays가 0일 때 dayList 길이로 보정
+        # 안전장치: workDays가 0일 때 dayList 길이로 보정
         try:
             apd = json.loads(payload.get("apdInfo", "{}"))
-            cur_days = int(apd.get("periodDays", 0) or 0)
+            cur_days = int(apd.get("workDays", 0) or 0)
             if cur_days <= 0 and payload.get("dayList"):
-                apd["periodDays"] = len(payload["dayList"])
+                apd["workDays"] = len(payload["dayList"])
                 payload["apdInfo"] = json.dumps(apd, ensure_ascii=False)
         except Exception:
             pass
