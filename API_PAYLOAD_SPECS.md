@@ -83,7 +83,7 @@
     - `docCn`: 목적
     - `apdInfo`: 추가 정보 (JSON 문자열)
         - `destination`: 파견/출장지
-        - `periodDays`: 기간(일)
+        - `workDays`: 근무일수(일)
         - `reportDetails`: 주요 업무 내용 및 결과 (보고사항)
         - `notes`: 기타 특이사항
     - `lineList`: 결재라인 목록
