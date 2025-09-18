@@ -309,7 +309,7 @@ async def render_external_form(req: ExternalFormRequest, request: Request):
                 f'<script src="{ui_origin}/publish/plugins/jquery.inputmask.bundle.js"></script>',
                 f'<script src="{ui_origin}/publish/js/dropzone.js"></script>',
                 f'<script src="{ui_origin}/publish/js/style.js?v={asset_ver}"></script>',
-                f'<script src="{ui_origin}/js/external/common/attachments_bridge.js?v={asset_ver}"></script>',
+                f'<script src="{ui_origin}/js/bridge/attachments_bridge.js?v={asset_ver}"></script>',
                 f'<script>window.__FORM_SUBMIT_BASE__="{submit_base}";</script>',
                 f'<script src="{ui_origin}/js/external/common/slots.js"></script>',
                 f'<script src="{ui_origin}/js/external/common/approver.js"></script>',
