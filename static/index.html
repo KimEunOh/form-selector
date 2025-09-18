@@ -467,6 +467,7 @@
     <script src="/ui/js/base-form-processor.js"></script>
     <script src="/ui/js/dynamic-table-handler.js"></script>
     <script src="/ui/js/form-configs.js"></script>
+    <script src="/ui/js/attachments_panel.js"></script>
     
     <script>
     // DRAFTER_LIST를 외부 파일에서 로드하고, sessionStorage를 활용하여 로그인 상태를 유지합니다.
@@ -771,6 +772,7 @@
                             iframe.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-modals');
                             iframe.srcdoc = html; // 서버가 head자산/어댑터/부트스트랩을 주입함
                             resultArea.appendChild(iframe);
+                            try{ if(window.AttachmentsPanel && typeof window.AttachmentsPanel.setIframe==='function'){ window.AttachmentsPanel.setIframe(iframe); } }catch(_){ }
                             // 외부 폼은 iframe 내 submit.js가 제출 바인딩을 처리하므로 상단 제출 버튼 유지X
                             updateApproverInfoUI(data.approver_info);
                             submitBtn.style.display = 'none';

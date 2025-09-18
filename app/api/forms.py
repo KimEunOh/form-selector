@@ -4,6 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException
 import httpx
 import logging
 import os
+import json as _json
+from urllib.parse import urlparse
 
 from form_selector.core.config import get_settings
 from form_selector.service import convert_form_data_to_api_payload
@@ -80,10 +82,84 @@ async def submit_form(request: dict, settings=Depends(get_settings)):
 
     headers = {"Content-Type": "application/json"}
     try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        # 첨부파일 멀티파트 전송 필요 시 분기
+        attachments = []
+        try:
+            # 기본 키명은 'attachments'로 가정
+            if isinstance(form_data, dict):
+                raw = form_data.get("attachments")
+                if isinstance(raw, list):
+                    attachments = raw
+        except Exception:
+            attachments = []
+
+        async with httpx.AsyncClient(timeout=60.0) as client:
             logger.info("외부 API 제출: PUT %s", submit_url)
-            logger.info("Payload: %s", api_payload)
-            resp = await client.put(submit_url, json=api_payload, headers=headers)
+
+            attachments_sent: list[str] = []
+            if attachments:
+
+                def _uploads_root() -> str:
+                    return os.path.abspath(
+                        os.getenv(
+                            "ATTACH_STORAGE_DIR",
+                            os.path.join(
+                                os.path.dirname(__file__), "..", "..", "var", "uploads"
+                            ),
+                        )
+                    )
+
+                def _url_to_local_path(url: str) -> str | None:
+                    try:
+                        parsed = urlparse(str(url))
+                        p = parsed.path or ""
+                        # 기대 경로: /uploads/YYYY/MM/filename
+                        if "/uploads/" in p:
+                            idx = p.rfind("/uploads/")
+                            sub = p[idx + len("/uploads/") :]
+                            # 보안상 상대 경로만 허용
+                            sub = sub.lstrip("/\\")
+                            return os.path.join(_uploads_root(), sub)
+                        return None
+                    except Exception:
+                        return None
+
+                files = []
+                files_debug_names: list[str] = []
+                for att in attachments:
+                    try:
+                        name = (
+                            att.get("name") if isinstance(att, dict) else None
+                        ) or "file"
+                        mime = (
+                            att.get("mime") if isinstance(att, dict) else None
+                        ) or "application/octet-stream"
+                        url = (att.get("url") if isinstance(att, dict) else None) or ""
+                        fpath = _url_to_local_path(url) if url else None
+                        file_tuple = None
+                        if fpath and os.path.isfile(fpath):
+                            file_tuple = (name, open(fpath, "rb"), mime)
+                        elif url:
+                            # 원격에서 바이트로 가져와 업로드 (CDN 등)
+                            r = await client.get(url, timeout=30.0)
+                            r.raise_for_status()
+                            file_tuple = (name, r.content, mime)
+                        if file_tuple:
+                            files.append(("attachments", file_tuple))
+                            try:
+                                files_debug_names.append(str(name))
+                            except Exception:
+                                pass
+                    except Exception as _e:  # pragma: no cover
+                        logger.warning("첨부 로드 실패: %s", _e)
+
+                # 멀티파트: payload를 문자열 필드로, 파일은 'attachments'로 전송
+                data = {"payload": _json.dumps(api_payload, ensure_ascii=False)}
+                resp = await client.put(submit_url, data=data, files=files)
+                attachments_sent = files_debug_names
+            else:
+                # 첨부 없음: 기존 JSON 전송 유지
+                resp = await client.put(submit_url, json=api_payload, headers=headers)
             resp.raise_for_status()
             data = resp.json()
             return {

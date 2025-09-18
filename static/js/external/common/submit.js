@@ -136,6 +136,30 @@
 
     var formData = serializeForm(form);
     try{
+      // 0) 첨부 필수 가드: 부모에게 보장 요청 후 대기
+      async function ensureAttachmentsIfRequired(){
+        try{
+          // 정책은 간단히: 첨부가 비어 있고 부모가 있으면 요청
+          var hasParent = !!(window.parent && window.parent !== window);
+          var existing = (Array.isArray(window.__ATTACHMENTS__) && window.__ATTACHMENTS__.length > 0);
+          if(!hasParent || existing) return;
+          var awaited = new Promise(function(resolve){
+            var handler = function(ev){
+              try{ if(ev.data && ev.data.type === 'attachments:ready'){ window.removeEventListener('message', handler, true); resolve(ev.data.payload || {}); } }catch(_){ }
+            };
+            window.addEventListener('message', handler, true);
+            try{ window.parent.postMessage({ type: 'attachments:ensure', payload: { required: true } }, window.location.origin); }catch(_){ }
+            // 90초 타임아웃
+            setTimeout(function(){ try{ window.removeEventListener('message', handler, true); }catch(_){ } resolve({}); }, 90000);
+          });
+          var res = await awaited;
+          if(res && Array.isArray(res.attachments)){
+            window.__ATTACHMENTS__ = res.attachments;
+          }
+        }catch(_){ }
+      }
+
+      await ensureAttachmentsIfRequired();
       try{ if(window.__FORM_DEBUG__){ console.log('[FormSubmit] formType=', formType, 'serialized=', formData); } }catch(e){}
       // drafterId 보강: 전역/슬롯/쿼리에서 추론
       var globalDrafter = (typeof window.__DRAFTER_ID__ !== 'undefined' && window.__DRAFTER_ID__!=null) ? String(window.__DRAFTER_ID__) : null;
@@ -156,6 +180,14 @@
       if(!formData.approvers && window.__APPROVER_INFO__ && Array.isArray(window.__APPROVER_INFO__.approvers)){
         formData.approvers = window.__APPROVER_INFO__.approvers;
       }
+      // attachments 합류
+      try{
+        var itemsCfg = (window.__FORM_ITEMS_CONFIG__ || {});
+        var akey = itemsCfg.attachments_key || 'attachments';
+        if(Array.isArray(window.__ATTACHMENTS__) && window.__ATTACHMENTS__.length > 0 && !formData[akey]){
+          formData[akey] = window.__ATTACHMENTS__;
+        }
+      }catch(_){ }
     }catch(e){}
 
     try{
