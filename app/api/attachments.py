@@ -67,12 +67,19 @@ async def get_config(settings=Depends(get_settings)):
 
 
 @router.post("/upload")
-async def upload_file(request: Request, file: UploadFile = File(...)):
+async def upload_file(
+    request: Request, file: UploadFile = File(None), files: UploadFile = File(None)
+):
     max_mb = _get_env_int("ATTACH_MAX_MB", 20)
     allowed_exts = _get_allowed_exts()
 
+    # 단일 필드명 호환: 우선순위 files > file
+    incoming: UploadFile | None = files or file
+    if not incoming:
+        raise HTTPException(status_code=400, detail={"error": "MISSING_FILE"})
+
     # 확장자/이름 검증
-    filename = _normalize_filename(file.filename or "blob")
+    filename = _normalize_filename(incoming.filename or "blob")
     _, dot, ext = filename.rpartition(".")
     ext_lower = ext.lower() if dot else ""
     if ext_lower not in allowed_exts:
@@ -87,7 +94,7 @@ async def upload_file(request: Request, file: UploadFile = File(...)):
     chunks: List[bytes] = []
     try:
         while True:
-            chunk = await file.read(1024 * 1024)
+            chunk = await incoming.read(1024 * 1024)
             if not chunk:
                 break
             total += len(chunk)
@@ -98,7 +105,10 @@ async def upload_file(request: Request, file: UploadFile = File(...)):
             sha256.update(chunk)
             chunks.append(chunk)
     finally:
-        await file.close()
+        try:
+            await incoming.close()
+        except Exception:
+            pass
 
     storage_dir = _ensure_storage_dir()
     rand = secrets.token_urlsafe(8)
@@ -125,7 +135,7 @@ async def upload_file(request: Request, file: UploadFile = File(...)):
         "id": secrets.token_hex(8),
         "name": filename,
         "size": total,
-        "mime": file.content_type or "application/octet-stream",
+        "mime": incoming.content_type or "application/octet-stream",
         "url": public_url,
         "sha256": sha256.hexdigest(),
     }

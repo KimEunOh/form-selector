@@ -80,7 +80,8 @@ async def submit_form(request: dict, settings=Depends(get_settings)):
     )
     submit_url = f"{api_base_url}/register"
 
-    headers = {"Content-Type": "application/json"}
+    # 멀티파트 전송 시 Content-Type 헤더는 httpx가 boundary 포함하여 자동 설정하므로 강제 지정하지 않음
+    headers = {}
     try:
         # 첨부파일 멀티파트 전송 필요 시 분기
         attachments = []
@@ -97,7 +98,8 @@ async def submit_form(request: dict, settings=Depends(get_settings)):
             logger.info("외부 API 제출: PUT %s", submit_url)
 
             attachments_sent: list[str] = []
-            if attachments:
+            # 멀티파트 전송: 서버 스펙에 맞춰 'form' 파트에 JSON, 선택적으로 'file' 한 건 첨부
+            if True:
 
                 def _uploads_root() -> str:
                     return os.path.abspath(
@@ -126,39 +128,61 @@ async def submit_form(request: dict, settings=Depends(get_settings)):
 
                 files = []
                 files_debug_names: list[str] = []
+                opened_files: list = []
+                # 서버 요구: @RequestPart("form") JSON, @RequestPart("files") MultipartFile(s)
                 for att in attachments:
                     try:
                         name = (
                             att.get("name") if isinstance(att, dict) else None
-                        ) or "file"
+                        ) or "files"
                         mime = (
                             att.get("mime") if isinstance(att, dict) else None
                         ) or "application/octet-stream"
                         url = (att.get("url") if isinstance(att, dict) else None) or ""
                         fpath = _url_to_local_path(url) if url else None
-                        file_tuple = None
                         if fpath and os.path.isfile(fpath):
-                            file_tuple = (name, open(fpath, "rb"), mime)
+                            fobj = open(fpath, "rb")
+                            opened_files.append(fobj)
+                            files.append(("files", (name, fobj, mime)))
+                            files_debug_names.append(str(name))
                         elif url:
-                            # 원격에서 바이트로 가져와 업로드 (CDN 등)
                             r = await client.get(url, timeout=30.0)
                             r.raise_for_status()
-                            file_tuple = (name, r.content, mime)
-                        if file_tuple:
-                            files.append(("attachments", file_tuple))
-                            try:
-                                files_debug_names.append(str(name))
-                            except Exception:
-                                pass
+                            files.append(("files", (name, r.content, mime)))
+                            files_debug_names.append(str(name))
                     except Exception as _e:  # pragma: no cover
                         logger.warning("첨부 로드 실패: %s", _e)
+                        continue
 
-                # 멀티파트: payload를 문자열 필드로, 파일은 'attachments'로 전송
-                data = {"payload": _json.dumps(api_payload, ensure_ascii=False)}
-                resp = await client.put(submit_url, data=data, files=files)
+                # 멀티파트: 'form' 파트에 JSON을 application/json으로, 파일은 'files'로 전송
+                multipart_files = []
+                multipart_files.append(
+                    (
+                        "form",
+                        (
+                            "form",
+                            _json.dumps(api_payload, ensure_ascii=False),
+                            "application/json",
+                        ),
+                    )
+                )
+                if files:
+                    multipart_files.extend(files)
+                else:
+                    # 서버가 'files' 파트를 필수로 요구하는 경우를 대비하여 0바이트 더미 첨부
+                    multipart_files.append(
+                        ("files", ("empty.txt", b"", "application/octet-stream"))
+                    )
+                try:
+                    resp = await client.put(submit_url, files=multipart_files)
+                finally:
+                    for f in opened_files:
+                        try:
+                            f.close()
+                        except Exception:
+                            pass
                 attachments_sent = files_debug_names
             else:
-                # 첨부 없음: 기존 JSON 전송 유지
                 resp = await client.put(submit_url, json=api_payload, headers=headers)
             resp.raise_for_status()
             data = resp.json()
