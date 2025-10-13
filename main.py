@@ -41,16 +41,26 @@ except Exception:
 # FastAPI 앱 생성
 app = FastAPI()
 
-# Include modular API router
+# Include modular API routers (independent to avoid all-or-nothing failure)
 try:
     from app.api.forms import router as forms_router
 
+    app.include_router(forms_router)
+except Exception:
+    pass
+
+try:
     from app.api.external_form import router as external_form_router
 
-    app.include_router(forms_router)
     app.include_router(external_form_router)
 except Exception:
-    # Keep backward compatibility if app package not available
+    pass
+
+try:
+    from app.api.attachments import router as attachments_router
+
+    app.include_router(attachments_router)
+except Exception:
     pass
 
 # CORS 설정 (외부 템플릿 서버에서 메인 서버로 제출 가능하도록)
@@ -79,6 +89,19 @@ app.mount(
     ),
     name="static",
 )
+
+# 로컬 개발용 업로드 정적 경로 (/uploads)
+try:
+    _uploads_dir = os.path.abspath(
+        os.getenv(
+            "ATTACH_STORAGE_DIR",
+            os.path.join(os.path.dirname(__file__), "var", "uploads"),
+        )
+    )
+    os.makedirs(_uploads_dir, exist_ok=True)
+    app.mount("/uploads", StaticFiles(directory=_uploads_dir), name="uploads")
+except Exception:
+    pass
 
 
 # /ClientUI/chatbot/* 경로 호환 리다이렉트 → /ui/publish/*

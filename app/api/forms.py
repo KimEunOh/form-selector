@@ -4,6 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException
 import httpx
 import logging
 import os
+import json as _json
+from urllib.parse import urlparse
 
 from form_selector.core.config import get_settings
 from form_selector.service import convert_form_data_to_api_payload
@@ -78,12 +80,110 @@ async def submit_form(request: dict, settings=Depends(get_settings)):
     )
     submit_url = f"{api_base_url}/register"
 
-    headers = {"Content-Type": "application/json"}
+    # 멀티파트 전송 시 Content-Type 헤더는 httpx가 boundary 포함하여 자동 설정하므로 강제 지정하지 않음
+    headers = {}
     try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        # 첨부파일 멀티파트 전송 필요 시 분기
+        attachments = []
+        try:
+            # 기본 키명은 'attachments'로 가정
+            if isinstance(form_data, dict):
+                raw = form_data.get("attachments")
+                if isinstance(raw, list):
+                    attachments = raw
+        except Exception:
+            attachments = []
+
+        async with httpx.AsyncClient(timeout=60.0) as client:
             logger.info("외부 API 제출: PUT %s", submit_url)
-            logger.info("Payload: %s", api_payload)
-            resp = await client.put(submit_url, json=api_payload, headers=headers)
+
+            attachments_sent: list[str] = []
+            # 멀티파트 전송: 서버 스펙에 맞춰 'form' 파트에 JSON, 선택적으로 'file' 한 건 첨부
+            if True:
+
+                def _uploads_root() -> str:
+                    return os.path.abspath(
+                        os.getenv(
+                            "ATTACH_STORAGE_DIR",
+                            os.path.join(
+                                os.path.dirname(__file__), "..", "..", "var", "uploads"
+                            ),
+                        )
+                    )
+
+                def _url_to_local_path(url: str) -> str | None:
+                    try:
+                        parsed = urlparse(str(url))
+                        p = parsed.path or ""
+                        # 기대 경로: /uploads/YYYY/MM/filename
+                        if "/uploads/" in p:
+                            idx = p.rfind("/uploads/")
+                            sub = p[idx + len("/uploads/") :]
+                            # 보안상 상대 경로만 허용
+                            sub = sub.lstrip("/\\")
+                            return os.path.join(_uploads_root(), sub)
+                        return None
+                    except Exception:
+                        return None
+
+                files = []
+                files_debug_names: list[str] = []
+                opened_files: list = []
+                # 서버 요구: @RequestPart("form") JSON, @RequestPart("files") MultipartFile(s)
+                for att in attachments:
+                    try:
+                        name = (
+                            att.get("name") if isinstance(att, dict) else None
+                        ) or "files"
+                        mime = (
+                            att.get("mime") if isinstance(att, dict) else None
+                        ) or "application/octet-stream"
+                        url = (att.get("url") if isinstance(att, dict) else None) or ""
+                        fpath = _url_to_local_path(url) if url else None
+                        if fpath and os.path.isfile(fpath):
+                            fobj = open(fpath, "rb")
+                            opened_files.append(fobj)
+                            files.append(("files", (name, fobj, mime)))
+                            files_debug_names.append(str(name))
+                        elif url:
+                            r = await client.get(url, timeout=30.0)
+                            r.raise_for_status()
+                            files.append(("files", (name, r.content, mime)))
+                            files_debug_names.append(str(name))
+                    except Exception as _e:  # pragma: no cover
+                        logger.warning("첨부 로드 실패: %s", _e)
+                        continue
+
+                # 멀티파트: 'form' 파트에 JSON을 application/json으로, 파일은 'files'로 전송
+                multipart_files = []
+                multipart_files.append(
+                    (
+                        "form",
+                        (
+                            "form",
+                            _json.dumps(api_payload, ensure_ascii=False),
+                            "application/json",
+                        ),
+                    )
+                )
+                if files:
+                    multipart_files.extend(files)
+                else:
+                    # 서버가 'files' 파트를 필수로 요구하는 경우를 대비하여 0바이트 더미 첨부
+                    multipart_files.append(
+                        ("files", ("empty.txt", b"", "application/octet-stream"))
+                    )
+                try:
+                    resp = await client.put(submit_url, files=multipart_files)
+                finally:
+                    for f in opened_files:
+                        try:
+                            f.close()
+                        except Exception:
+                            pass
+                attachments_sent = files_debug_names
+            else:
+                resp = await client.put(submit_url, json=api_payload, headers=headers)
             resp.raise_for_status()
             data = resp.json()
             return {
